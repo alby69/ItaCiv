@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "istat_posas_municipal_2026",
+      "title": "Popolazione residente comunale per età e sesso, stima 2026",
+      "publisher": "ISTAT",
+      "homepage": "https://demo.istat.it/app/?i=POS&l=it",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "description": "Stima della popolazione residente per comune, sesso e classi d'età al 1° gennaio 2026.",
+      "used_for": [
+        "validazione comunale",
+        "futura lente population"
+      ],
+      "vintage": "2026-01-01",
+      "files": [
+        {
+          "file": "data/raw/POSAS_2026_it_Tutti_i_file.zip",
+          "url": "https://demo.istat.it/data/posas/POSAS_2026_it_Tutti_i_file.zip",
+          "retrieved": "2026-12-07T10:16:20Z",
+          "sha256": "7a0c7d98957d960903d3acf0a5b9aca7a5f7a4dfc30c2c6f9acc03b5c44e2004",
+          "bytes": 9320495
+        }
+      ]
+    },
+    {
+      "id": "istat_municipal_boundaries_2026",
+      "title": "Confini amministrativi comunali generalizzati",
+      "publisher": "ISTAT",
+      "homepage": "https://www.istat.it/statistiche-per-temi/focus/informazioni-territoriali-e-cartografiche/",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "description": "Confini comunali ISTAT riferiti al 1° gennaio 2026.",
+      "used_for": [
+        "allineamento codici",
+        "geometrie amministrative"
+      ],
+      "vintage": "2026-01-01",
+      "files": [
+        {
+          "file": "data/raw/Limiti01012026_g.zip",
+          "url": "https://www.istat.it/storage/cartografia/confini_amministrativi/generalizzati/2026/Limiti01012026_g.zip",
+          "retrieved": "2026-12-07T09:51:01Z",
+          "sha256": "b011a590656c3a3ebc297fba80726a376aa843b6f164641cf6a4a990021a81d6",
+          "bytes": 10450609
+        }
+      ]
+    },
+    {
+      "id": "istat_sardinia_code_crosswalk_2026",
+      "title": "Raccordo codici statistici comunali della Sardegna",
+      "publisher": "ISTAT",
+      "homepage": "https://www.istat.it/classificazione/codici-dei-comuni-delle-province-e-delle-regioni/",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "description": "Raccordo ufficiale tra i codici comunali sardi precedenti e quelli validi dal 1° gennaio 2026.",
+      "used_for": [
+        "ricodifica codici POSAS"
+      ],
+      "vintage": "2026-01-01",
+      "files": [
+        {
+          "file": "data/raw/Codici_unita_amministrative_Sardegna.zip",
+          "url": "https://www.istat.it/wp-content/uploads/2024/09/Codici-statistici-e-denominazioni-delle-unita-amministrative-della-Sardegna.zip",
+          "retrieved": "2026-12-07T10:18:49Z",
+          "sha256": "6fb4b421a165c26ebc855d2793ef95ae1e65eceb9ea067aa51a4c3f613e503ca",
+          "bytes": 31795
+        }
+      ]
+    },
+    {
+      "id": "istat_posas_regional_2026",
+      "title": "Popolazione residente regionale per età e sesso, stima 2026",
+      "publisher": "ISTAT",
+      "homepage": "https://demo.istat.it/app/?i=POS&l=it",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "description": "Serie regionale POSAS al 1° gennaio 2026, mantenuta come riferimento indipendente per i controlli di riconciliazione.",
+      "used_for": [
+        "controllo dei totali comunali",
+        "MVP regionale"
+      ],
+      "vintage": "2026-01-01",
+      "file": "data/raw/file_POSAS_2026_it_Regioni.csv",
+      "url": "https://demo.istat.it/app/?i=POS&l=it",
+      "files": [
+        {
+          "file": "data/raw/file_POSAS_2026_it_Regioni.csv",
+          "url": "https://demo.istat.it/app/?i=POS&l=it",
+          "retrieved": null,
+          "sha256": "3ae6a2078f7eac3373a2341c420911d29afde1469225832b0843a0e3cbc6c512",
+          "bytes": 77164
+        }
+      ]
+    }
+  ]
+}

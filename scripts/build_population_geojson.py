@@ -21,7 +21,7 @@ from pyproj import Transformer
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CSV = ROOT / "data/raw/file_POSAS_2026_it_Regioni.csv"
-DEFAULT_BOUNDARIES = ROOT / "data/source/Limiti01012026_g.zip"
+DEFAULT_BOUNDARIES = ROOT / "data/raw/Limiti01012026_g.zip"
 DEFAULT_OUTPUT = ROOT / "web/data/it-pop-2026.geojson"
 BOUNDARY_URL = (
     "https://www.istat.it/storage/cartografia/confini_amministrativi/"

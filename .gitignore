@@ -2,3 +2,6 @@ __pycache__/
 *.py[cod]
 .venv/
 data/source/
+data/raw/
+data/interim/
+data/usaciv/

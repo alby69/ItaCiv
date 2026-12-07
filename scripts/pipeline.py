@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""Command-line entry point for the ItaCiv data pipeline."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import zipfile
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from typing import Any
+
+import shapefile
+
+from scripts.build.municipal_population import (
+    DEFAULT_OUTPUT as DEFAULT_INTERIM,
+    build_interim_population,
+    validate_interim_population,
+)
+from scripts.build_population_geojson import (
+    DEFAULT_BOUNDARIES,
+    DEFAULT_CSV,
+    DEFAULT_OUTPUT as DEFAULT_GEOJSON,
+    build_feature_collection,
+    download_boundaries,
+    load_population_csv,
+)
+from scripts.check_municipal_population import ValidationReport
+from scripts.core.io import atomic_write_bytes, atomic_write_json, sha256_file
+from scripts.sources.istat import (
+    MANIFEST_PATH,
+    RAW_DIR,
+    REGIONAL_SOURCE,
+    REMOTE_SOURCES,
+    ROOT,
+    fetch_sources,
+)
+
+
+DEFAULT_REPORT = ROOT / "data/interim/population_validation_2026.json"
+WEB_DIR = ROOT / "web"
+
+
+def _report_json(report: ValidationReport) -> dict[str, Any]:
+    return {
+        "version": 1,
+        "source": "istat_posas_municipal_2026",
+        "vintage": "2026-01-01",
+        "municipalities": report.municipality_count,
+        "records": report.source_record_count,
+        "crosswalked_municipalities": report.crosswalked_municipality_count,
+        "national_population": report.national_population,
+        "regional_population": {
+            f"{code:02d}": population
+            for code, population in sorted(report.regional_population.items())
+        },
+        "method": "codici ISTAT e raccordo ufficiale Sardegna; nessuna distribuzione spaziale",
+    }
+
+
+def _print_report(
+    report: ValidationReport, *, include_crosswalk_count: bool = True
+) -> None:
+    crosswalk_summary = (
+        f"{report.crosswalked_municipality_count:,} codici raccordati; "
+        if include_crosswalk_count
+        else ""
+    )
+    print(
+        f"OK: {report.municipality_count:,} comuni, "
+        f"{report.source_record_count:,} record, "
+        f"{crosswalk_summary}popolazione {report.national_population:,}.".replace(",", ".")
+    )
+
+
+def _check_manifest() -> None:
+    if not MANIFEST_PATH.is_file():
+        raise ValueError("manifest download assente: eseguire prima `pipeline.py fetch`")
+    manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    if manifest.get("version") != 1 or not isinstance(manifest.get("files"), list):
+        raise ValueError(f"{MANIFEST_PATH}: formato manifest non valido")
+    for record in manifest["files"]:
+        path = ROOT / record["file"]
+        if not path.is_file():
+            raise ValueError(f"file del manifest mancante: {path}")
+        if path.stat().st_size != record["bytes"] or sha256_file(path) != record["sha256"]:
+            raise ValueError(f"hash o dimensione discordante per {path}")
+
+
+def command_list() -> None:
+    print("Fonti ISTAT configurate:")
+    for source in REMOTE_SOURCES:
+        path = RAW_DIR / source.filename
+        state = "presente" if path.is_file() else "da scaricare"
+        print(f"- {source.id}: {source.filename} ({state})")
+    regional_path = ROOT / REGIONAL_SOURCE["file"]
+    print(
+        f"- {REGIONAL_SOURCE['id']}: {regional_path.relative_to(ROOT)} "
+        f"({'presente' if regional_path.is_file() else 'mancante'})"
+    )
+
+
+def command_fetch(*, refresh: bool = False) -> None:
+    manifest = fetch_sources(refresh=refresh)
+    print(f"Scaricati/verificati {len(manifest['files'])} file.")
+    print(f"Catalogo aggiornato: {ROOT / 'data/sources.json'}")
+    print(f"Manifest locale: {MANIFEST_PATH}")
+
+
+def command_process() -> None:
+    report = build_interim_population()
+    atomic_write_json(DEFAULT_REPORT, _report_json(report))
+    _print_report(report)
+    print(f"Interim canonico: {DEFAULT_INTERIM}")
+
+
+def command_build() -> None:
+    regions = load_population_csv(DEFAULT_CSV)
+    boundaries = download_boundaries(DEFAULT_BOUNDARIES)
+    collection = build_feature_collection(regions, boundaries)
+    content = json.dumps(
+        collection,
+        ensure_ascii=False,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8") + b"\n"
+    atomic_write_bytes(DEFAULT_GEOJSON, content)
+    print(f"GeoJSON regionale generato: {DEFAULT_GEOJSON}")
+
+
+def command_check() -> None:
+    _check_manifest()
+    if not DEFAULT_INTERIM.is_file():
+        raise ValueError("interim comunale assente: eseguire prima `pipeline.py process`")
+    report = validate_interim_population(DEFAULT_INTERIM)
+    if not DEFAULT_GEOJSON.is_file():
+        raise ValueError("GeoJSON regionale assente: eseguire prima `pipeline.py build`")
+
+    collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
+    features = collection.get("features", [])
+    regional_data = load_population_csv(DEFAULT_CSV)
+    expected_population = sum(row["total"][2] for row in regional_data.values())
+    actual_population = sum(
+        feature["properties"]["popolazione"] for feature in features
+    )
+    if len(features) != len(regional_data) or actual_population != expected_population:
+        raise ValueError("GeoJSON regionale non riconciliato con il CSV ISTAT")
+    if report.national_population != expected_population:
+        raise ValueError("interim comunale non riconciliato con la popolazione regionale")
+    _print_report(report, include_crosswalk_count=False)
+    print("OK: manifest, interim comunale e GeoJSON regionale verificati.")
+
+
+def command_all(*, refresh: bool = False) -> None:
+    command_fetch(refresh=refresh)
+    command_process()
+    command_build()
+    command_check()
+
+
+def command_serve(host: str, port: int) -> None:
+    handler = partial(SimpleHTTPRequestHandler, directory=str(WEB_DIR))
+    server = ThreadingHTTPServer((host, port), handler)
+    print(f"Mappa disponibile su http://{host}:{port}")
+    try:
+        server.serve_forever()
+    finally:
+        server.server_close()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    subparsers.add_parser("list", help="elenca le fonti e lo stato della cache")
+    fetch_parser = subparsers.add_parser("fetch", help="scarica/verifica gli archivi ISTAT")
+    fetch_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
+    subparsers.add_parser("process", help="valida e normalizza i dati comunali")
+    subparsers.add_parser("build", help="genera la mappa regionale esistente")
+    subparsers.add_parser("check", help="verifica manifest, interim e output regionale")
+    all_parser = subparsers.add_parser("all", help="esegue fetch, process, build e check")
+    all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
+    serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
+    serve_parser.add_argument("--host", default="127.0.0.1")
+    serve_parser.add_argument("--port", type=int, default=8000)
+    args = parser.parse_args()
+
+    try:
+        if args.command == "list":
+            command_list()
+        elif args.command == "fetch":
+            command_fetch(refresh=args.refresh)
+        elif args.command == "process":
+            command_process()
+        elif args.command == "build":
+            command_build()
+        elif args.command == "check":
+            command_check()
+        elif args.command == "all":
+            command_all(refresh=args.refresh)
+        else:
+            command_serve(args.host, args.port)
+    except (
+        OSError,
+        ValueError,
+        RuntimeError,
+        zipfile.BadZipFile,
+        shapefile.ShapefileException,
+    ) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
