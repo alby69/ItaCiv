@@ -1,3 +1,5 @@
+import { CanvasCamera } from "./camera.js";
+
 const WATER_COLORS = { 0: "#8eaa78", 1: "#4c91c5" };
 const COVER_COLORS = {
   0: "#aeb7bd",
@@ -102,6 +104,10 @@ export class HexCanvasMap {
     this.onSelect = onSelect;
     this.onHover = onHover;
     this.onCameraChange = onCameraChange;
+    this.camera = new CanvasCamera([
+      projectMercator([INITIAL_BOUNDS[0][0], INITIAL_BOUNDS[1][1]]),
+      projectMercator([INITIAL_BOUNDS[1][0], INITIAL_BOUNDS[0][1]]),
+    ]);
     this.hexes = [];
     this.hydro = [];
     this.transport = [];
@@ -110,13 +116,9 @@ export class HexCanvasMap {
     this.keyboardIndex = null;
     this.hydroVisible = true;
     this.transportVisible = false;
-    this.scale = 1;
-    this.offsetX = 0;
-    this.offsetY = 0;
     this.drag = null;
     this.pointers = new Map();
     this.pinch = null;
-    this.lastSize = [0, 0];
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
     this.bindEvents();
@@ -140,26 +142,11 @@ export class HexCanvasMap {
   }
 
   getCamera() {
-    if (!this.width || !this.height || !this.fitScale) return null;
-    return {
-      centerX: (this.width / 2 - this.offsetX) / this.scale,
-      centerY: (this.height / 2 - this.offsetY) / this.scale,
-      zoom: this.scale / this.fitScale,
-    };
+    return this.camera.getViewState();
   }
 
-  setCamera({ centerX, centerY, zoom }) {
-    if (
-      !this.width
-      || !this.height
-      || !this.fitScale
-      || !Number.isFinite(centerX)
-      || !Number.isFinite(centerY)
-      || !Number.isFinite(zoom)
-    ) return;
-    this.scale = Math.max(30, Math.min(30000, this.fitScale * zoom));
-    this.offsetX = this.width / 2 - centerX * this.scale;
-    this.offsetY = this.height / 2 - centerY * this.scale;
+  setCamera(state) {
+    if (!this.camera.setViewState(state)) return;
     this.draw();
   }
 
@@ -213,8 +200,7 @@ export class HexCanvasMap {
           event.clientX - this.drag.startX,
           event.clientY - this.drag.startY,
         ) > 4;
-        this.offsetX += deltaX;
-        this.offsetY += deltaY;
+        this.camera.pan(deltaX, deltaY);
         this.draw();
         this.onCameraChange(this.getCamera());
         return;
@@ -258,10 +244,10 @@ export class HexCanvasMap {
     this.canvas.addEventListener("keydown", (event) => {
       if (event.key === "+" || event.key === "=") this.zoomAt(this.width / 2, this.height / 2, 1.2);
       else if (event.key === "-") this.zoomAt(this.width / 2, this.height / 2, 1 / 1.2);
-      else if (event.shiftKey && event.key === "ArrowLeft") this.offsetX += 40;
-      else if (event.shiftKey && event.key === "ArrowRight") this.offsetX -= 40;
-      else if (event.shiftKey && event.key === "ArrowUp") this.offsetY += 40;
-      else if (event.shiftKey && event.key === "ArrowDown") this.offsetY -= 40;
+      else if (event.shiftKey && event.key === "ArrowLeft") this.camera.pan(40, 0);
+      else if (event.shiftKey && event.key === "ArrowRight") this.camera.pan(-40, 0);
+      else if (event.shiftKey && event.key === "ArrowUp") this.camera.pan(0, 40);
+      else if (event.shiftKey && event.key === "ArrowDown") this.camera.pan(0, -40);
       else if (event.key === "ArrowLeft") this.moveSelection(-1, 0);
       else if (event.key === "ArrowRight") this.moveSelection(1, 0);
       else if (event.key === "ArrowUp") this.moveSelection(0, -1);
@@ -317,8 +303,6 @@ export class HexCanvasMap {
   resize() {
     const bounds = this.canvas.getBoundingClientRect();
     if (bounds.width === 0 || bounds.height === 0) return;
-    const sizeChanged = this.lastSize[0] !== bounds.width || this.lastSize[1] !== bounds.height;
-    const previousCamera = sizeChanged ? this.getCamera() : null;
     const dpr = window.devicePixelRatio || 1;
     const width = Math.round(bounds.width * dpr);
     const height = Math.round(bounds.height * dpr);
@@ -329,46 +313,18 @@ export class HexCanvasMap {
     }
     this.width = bounds.width;
     this.height = bounds.height;
-    if (sizeChanged) {
-      this.lastSize = [this.width, this.height];
-      if (previousCamera) {
-        this.fitScale = this.calculateFitScale();
-        this.setCamera(previousCamera);
-      } else {
-        this.fit();
-      }
-    } else {
-      this.draw();
-    }
+    this.camera.resize(this.width, this.height);
+    this.draw();
   }
 
   fit() {
     if (!this.width || !this.height) return;
-    this.fitScale = this.calculateFitScale();
-    this.scale = this.fitScale;
-    const [[west, south], [east, north]] = INITIAL_BOUNDS;
-    const topLeft = projectMercator([west, north]);
-    const bottomRight = projectMercator([east, south]);
-    this.offsetX = (this.width - this.scale * (topLeft[0] + bottomRight[0])) / 2;
-    this.offsetY = (this.height - this.scale * (topLeft[1] + bottomRight[1])) / 2;
+    this.camera.fit();
     this.draw();
   }
 
-  calculateFitScale() {
-    const [[west, south], [east, north]] = INITIAL_BOUNDS;
-    const topLeft = projectMercator([west, north]);
-    const bottomRight = projectMercator([east, south]);
-    const boundsWidth = bottomRight[0] - topLeft[0];
-    const boundsHeight = bottomRight[1] - topLeft[1];
-    return Math.max(1, Math.min((this.width - 40) / boundsWidth, (this.height - 40) / boundsHeight));
-  }
-
   zoomAt(x, y, factor) {
-    const nextScale = Math.max(30, Math.min(30000, this.scale * factor));
-    const ratio = nextScale / this.scale;
-    this.offsetX = x - (x - this.offsetX) * ratio;
-    this.offsetY = y - (y - this.offsetY) * ratio;
-    this.scale = nextScale;
+    this.camera.zoomAt(x, y, factor);
     this.draw();
     this.onCameraChange(this.getCamera());
   }
@@ -377,11 +333,12 @@ export class HexCanvasMap {
     const [first, second] = [...this.pointers.values()];
     const centerX = (first.x + second.x) / 2;
     const centerY = (first.y + second.y) / 2;
+    const [worldX, worldY] = this.camera.toWorld([centerX, centerY]);
     this.pinch = {
       distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
-      scale: this.scale,
-      worldX: (centerX - this.offsetX) / this.scale,
-      worldY: (centerY - this.offsetY) / this.scale,
+      zoom: this.getCamera().zoom,
+      worldX,
+      worldY,
     };
   }
 
@@ -391,18 +348,19 @@ export class HexCanvasMap {
     const centerX = (first.x + second.x) / 2;
     const centerY = (first.y + second.y) / 2;
     const distance = Math.hypot(second.x - first.x, second.y - first.y);
-    this.scale = Math.max(
-      30,
-      Math.min(30000, this.pinch.scale * (distance / this.pinch.distance)),
-    );
-    this.offsetX = centerX - this.pinch.worldX * this.scale;
-    this.offsetY = centerY - this.pinch.worldY * this.scale;
+    this.camera.zoomAround({
+      screenX: centerX,
+      screenY: centerY,
+      worldX: this.pinch.worldX,
+      worldY: this.pinch.worldY,
+      zoom: this.pinch.zoom * (distance / this.pinch.distance),
+    });
     this.draw();
     this.onCameraChange(this.getCamera());
   }
 
   screenPoint(point) {
-    return [this.offsetX + point[0] * this.scale, this.offsetY + point[1] * this.scale];
+    return this.camera.toScreen(point);
   }
 
   draw() {
@@ -412,7 +370,7 @@ export class HexCanvasMap {
     context.fillStyle = "#e8f0ed";
     context.fillRect(0, 0, this.width, this.height);
     const selected = [];
-    const lineWidth = Math.max(0.35, Math.min(1.6, this.scale / 900));
+    const lineWidth = Math.max(0.35, Math.min(1.6, this.camera.scale / 900));
     for (const item of this.hexes) {
       const index = item.feature.properties.cell_index;
       if (index === this.selectedIndex) {
@@ -471,7 +429,7 @@ export class HexCanvasMap {
       const kind = item.feature.properties?.kind;
       if (layer === "transport") {
         context.strokeStyle = kind === "road" ? "#bd653a" : "#4b4555";
-        context.lineWidth = Math.max(0.7, Math.min(2, this.scale / 700));
+        context.lineWidth = Math.max(0.7, Math.min(2, this.camera.scale / 700));
         context.setLineDash(kind === "rail" ? [4, 3] : []);
       } else if (kind === "lake") {
         context.fillStyle = "#55a8dc";
@@ -479,7 +437,7 @@ export class HexCanvasMap {
         context.lineWidth = 0.7;
       } else {
         context.strokeStyle = "#176f9f";
-        context.lineWidth = Math.max(0.7, Math.min(2, this.scale / 700));
+        context.lineWidth = Math.max(0.7, Math.min(2, this.camera.scale / 700));
       }
       for (const polygon of item.polygons) {
         if (!this.isVisible(polygon[0])) continue;
@@ -507,7 +465,7 @@ export class HexCanvasMap {
     const bounds = this.canvas.getBoundingClientRect();
     const x = (event.clientX ?? bounds.left + event.offsetX) - bounds.left;
     const y = (event.clientY ?? bounds.top + event.offsetY) - bounds.top;
-    const point = [(x - this.offsetX) / this.scale, (y - this.offsetY) / this.scale];
+    const point = this.camera.toWorld([x, y]);
     for (let index = this.hexes.length - 1; index >= 0; index -= 1) {
       const item = this.hexes[index];
       const ring = item.polygons[0]?.[0];
