@@ -40,6 +40,7 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
     disconnect() {}
   };
   const listeners = new Map();
+  let canvasBounds = { left: 20, top: 30, width: 800, height: 600 };
   const context = {
     setTransform() {},
     clearRect() {},
@@ -57,7 +58,7 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
     height: 0,
     style: {},
     getContext: () => context,
-    getBoundingClientRect: () => ({ left: 20, top: 30, width: 800, height: 600 }),
+    getBoundingClientRect: () => canvasBounds,
     addEventListener: (name, callback) => listeners.set(name, callback),
     setPointerCapture() {},
   };
@@ -83,11 +84,45 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
       hydroVisible: false,
       transportVisible: false,
     });
+    const [centerX, centerY] = projectMercator([12, 42]);
+    const camera = { centerX, centerY, zoom: 1.75 };
+    map.setCamera(camera);
+    const restoredCamera = map.getCamera();
+    assert.ok(Math.abs(restoredCamera.centerX - camera.centerX) < 1e-12);
+    assert.ok(Math.abs(restoredCamera.centerY - camera.centerY) < 1e-12);
+    assert.ok(Math.abs(restoredCamera.zoom - camera.zoom) < 1e-12);
+    canvasBounds = { ...canvasBounds, width: 390, height: 460 };
+    map.resize();
+    const resizedCamera = map.getCamera();
+    assert.ok(Math.abs(resizedCamera.centerX - camera.centerX) < 1e-12);
+    assert.ok(Math.abs(resizedCamera.centerY - camera.centerY) < 1e-12);
+    assert.ok(Math.abs(resizedCamera.zoom - camera.zoom) < 1e-12);
     const [x, y] = map.screenPoint(projectMercator([12, 42]));
     const pointer = { button: 0, pointerId: 1, clientX: 20 + x, clientY: 30 + y };
     listeners.get("pointerdown")(pointer);
     listeners.get("pointerup")(pointer);
     assert.equal(selected, feature);
+    const zoomBeforePinch = map.getCamera().zoom;
+    listeners.get("pointerdown")({
+      button: 0,
+      pointerId: 2,
+      clientX: 120,
+      clientY: 130,
+    });
+    listeners.get("pointerdown")({
+      button: 0,
+      pointerId: 3,
+      clientX: 220,
+      clientY: 130,
+    });
+    listeners.get("pointermove")({
+      pointerId: 3,
+      clientX: 320,
+      clientY: 130,
+    });
+    assert.ok(map.getCamera().zoom > zoomBeforePinch);
+    listeners.get("pointerup")({ pointerId: 2 });
+    listeners.get("pointerup")({ pointerId: 3 });
     map.destroy();
   } finally {
     if (originalWindow === undefined) delete globalThis.window;

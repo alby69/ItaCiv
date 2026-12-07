@@ -1,4 +1,5 @@
 import { HexCanvasMap } from "./hex-canvas.js";
+import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
 
 (() => {
   const regionalColors = ["#eff6e8", "#cfe5b4", "#91c47b", "#4d9b66", "#176b4d"];
@@ -74,10 +75,76 @@ import { HexCanvasMap } from "./hex-canvas.js";
   let selectedHexFeature = null;
   let map;
   let canvasMap;
+  let mapReady = false;
+  let restoringUrl = false;
+  let pendingUrlState;
 
   function setStatus(message, isError = false) {
     status.textContent = message;
     status.dataset.error = String(isError);
+  }
+
+  function syncUrlState() {
+    if (restoringUrl || !lens.value) return;
+    writeMapUrlState({
+      view: activeView,
+      lens: lens.value,
+      cell: activeView === "hex" ? selectedCellIndex : null,
+      region: activeView === "regions" ? selectedRegionCode : null,
+      camera: canvasMap?.getCamera() ?? null,
+      hydroVisible: hydroToggle.checked,
+      transportVisible: transportToggle.checked,
+    });
+  }
+
+  function applyUrlState(state) {
+    if (!canvasMap || !state) return;
+    restoringUrl = true;
+    try {
+      const targetView = state.view === "regions" && mapReady ? "regions" : "hex";
+      viewSelect.value = targetView;
+      if (targetView !== activeView) applyView();
+
+      if (selectedRegionCode && mapReady) {
+        map.setFeatureState(
+          { source: "regions", id: selectedRegionCode },
+          { selected: false },
+        );
+      }
+      selectedRegionCode = null;
+      selectedRegionFeature = null;
+      selectedCellIndex = null;
+      selectedHexFeature = null;
+      updateCanvasOptions();
+      if (targetView === "regions") renderRegions();
+
+      const validLens = [...lens.options].some((option) => option.value === state.lens);
+      if (validLens) lens.value = state.lens;
+      hydroToggle.checked = state.hydroVisible ?? true;
+      transportToggle.checked = state.transportVisible ?? false;
+      applyHydroVisibility();
+      applyTransportVisibility();
+      updateLens();
+
+      if (targetView === "hex") {
+        if (state.camera) canvasMap.setCamera(state.camera);
+        const selected = state.cell === null
+          ? null
+          : hexCollection.features.find(
+            (feature) => feature.properties.cell_index === state.cell,
+          );
+        if (selected) selectHex(selected);
+        else showNoSelection();
+      } else {
+        const selected = regionalGeojson.features.find(
+          (feature) => feature.properties.codice_regione === state.region,
+        );
+        if (selected) selectRegion(selected);
+        else showNoSelection();
+      }
+    } finally {
+      restoringUrl = false;
+    }
   }
 
   async function fetchJson(path) {
@@ -480,6 +547,7 @@ import { HexCanvasMap } from "./hex-canvas.js";
       );
     });
     showRegion(feature, coordinates);
+    syncUrlState();
   }
 
   function selectHex(feature) {
@@ -487,6 +555,7 @@ import { HexCanvasMap } from "./hex-canvas.js";
     selectedHexFeature = feature;
     updateCanvasOptions();
     showHex(feature);
+    syncUrlState();
   }
 
   function showHexTooltip(feature, x, y) {
@@ -674,6 +743,7 @@ import { HexCanvasMap } from "./hex-canvas.js";
     canvasMap = new HexCanvasMap(hexCanvas, {
       onSelect: (feature) => selectHex(feature),
       onHover: showHexTooltip,
+      onCameraChange: syncUrlState,
     });
     canvasMap.setData({
       hexes: hexCollection,
@@ -684,8 +754,10 @@ import { HexCanvasMap } from "./hex-canvas.js";
     hexCanvas.hidden = false;
     canvasMap.resize();
     updateLens();
+    pendingUrlState = parseMapUrlState(window.location.search);
     if (!window.maplibregl) {
       mapElement.hidden = true;
+      applyUrlState(pendingUrlState);
       setStatus(
         "Griglia Canvas disponibile; la vista Regioni ISTAT richiede MapLibre.",
         true,
@@ -705,6 +777,7 @@ import { HexCanvasMap } from "./hex-canvas.js";
       if (event.error) setStatus(`Errore mappa: ${event.error.message}`, true);
     });
     map.on("load", () => {
+      mapReady = true;
       map.addSource("regions", {
         type: "geojson",
         data: regionalGeojson,
@@ -807,14 +880,30 @@ import { HexCanvasMap } from "./hex-canvas.js";
         const feature = event.features?.[0];
         if (feature) selectRegion(feature, event.lngLat);
       });
-      applyView();
+      applyUrlState(pendingUrlState);
     });
   }
 
-  viewSelect.addEventListener("change", applyView);
-  lens.addEventListener("change", updateLens);
-  hydroToggle.addEventListener("change", applyHydroVisibility);
-  transportToggle.addEventListener("change", applyTransportVisibility);
+  viewSelect.addEventListener("change", () => {
+    applyView();
+    syncUrlState();
+  });
+  lens.addEventListener("change", () => {
+    updateLens();
+    syncUrlState();
+  });
+  hydroToggle.addEventListener("change", () => {
+    applyHydroVisibility();
+    syncUrlState();
+  });
+  transportToggle.addEventListener("change", () => {
+    applyTransportVisibility();
+    syncUrlState();
+  });
+  window.addEventListener("popstate", () => {
+    pendingUrlState = parseMapUrlState(window.location.search);
+    applyUrlState(pendingUrlState);
+  });
   start().catch((error) => {
     setStatus(error.message, true);
     console.error(error);

@@ -88,12 +88,13 @@ export function colorForValue(metric, value) {
 }
 
 export class HexCanvasMap {
-  constructor(canvas, { onSelect, onHover }) {
+  constructor(canvas, { onSelect, onHover, onCameraChange = () => {} }) {
     this.canvas = canvas;
     this.context = canvas.getContext("2d");
     if (!this.context) throw new Error("Canvas 2D non è disponibile in questo browser.");
     this.onSelect = onSelect;
     this.onHover = onHover;
+    this.onCameraChange = onCameraChange;
     this.hexes = [];
     this.hydro = [];
     this.transport = [];
@@ -105,6 +106,8 @@ export class HexCanvasMap {
     this.offsetX = 0;
     this.offsetY = 0;
     this.drag = null;
+    this.pointers = new Map();
+    this.pinch = null;
     this.lastSize = [0, 0];
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(canvas);
@@ -127,6 +130,30 @@ export class HexCanvasMap {
     this.draw();
   }
 
+  getCamera() {
+    if (!this.width || !this.height || !this.fitScale) return null;
+    return {
+      centerX: (this.width / 2 - this.offsetX) / this.scale,
+      centerY: (this.height / 2 - this.offsetY) / this.scale,
+      zoom: this.scale / this.fitScale,
+    };
+  }
+
+  setCamera({ centerX, centerY, zoom }) {
+    if (
+      !this.width
+      || !this.height
+      || !this.fitScale
+      || !Number.isFinite(centerX)
+      || !Number.isFinite(centerY)
+      || !Number.isFinite(zoom)
+    ) return;
+    this.scale = Math.max(30, Math.min(30000, this.fitScale * zoom));
+    this.offsetX = this.width / 2 - centerX * this.scale;
+    this.offsetY = this.height / 2 - centerY * this.scale;
+    this.draw();
+  }
+
   destroy() {
     this.resizeObserver.disconnect();
   }
@@ -134,6 +161,17 @@ export class HexCanvasMap {
   bindEvents() {
     this.canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
+      const bounds = this.canvas.getBoundingClientRect();
+      this.pointers.set(event.pointerId, {
+        x: event.clientX - bounds.left,
+        y: event.clientY - bounds.top,
+      });
+      this.canvas.setPointerCapture(event.pointerId);
+      if (this.pointers.size === 2) {
+        this.drag = null;
+        this.startPinch();
+        return;
+      }
       this.drag = {
         pointerId: event.pointerId,
         x: event.clientX,
@@ -142,10 +180,22 @@ export class HexCanvasMap {
         startY: event.clientY,
         moved: false,
       };
-      this.canvas.setPointerCapture(event.pointerId);
     });
     this.canvas.addEventListener("pointermove", (event) => {
+      const pointer = this.pointers.get(event.pointerId);
+      if (pointer && this.pinch) {
+        const bounds = this.canvas.getBoundingClientRect();
+        pointer.x = event.clientX - bounds.left;
+        pointer.y = event.clientY - bounds.top;
+        this.updatePinch();
+        return;
+      }
       if (this.drag?.pointerId === event.pointerId) {
+        if (pointer) {
+          const bounds = this.canvas.getBoundingClientRect();
+          pointer.x = event.clientX - bounds.left;
+          pointer.y = event.clientY - bounds.top;
+        }
         const deltaX = event.clientX - this.drag.x;
         const deltaY = event.clientY - this.drag.y;
         this.drag.x = event.clientX;
@@ -157,6 +207,7 @@ export class HexCanvasMap {
         this.offsetX += deltaX;
         this.offsetY += deltaY;
         this.draw();
+        this.onCameraChange(this.getCamera());
         return;
       }
       const feature = this.hitTest(event);
@@ -164,6 +215,12 @@ export class HexCanvasMap {
       this.onHover(feature, event.offsetX, event.offsetY);
     });
     this.canvas.addEventListener("pointerup", (event) => {
+      this.pointers.delete(event.pointerId);
+      if (this.pinch) {
+        this.pinch = null;
+        this.drag = null;
+        return;
+      }
       if (this.drag?.pointerId !== event.pointerId) return;
       if (!this.drag.moved) {
         const feature = this.hitTest(event);
@@ -172,7 +229,9 @@ export class HexCanvasMap {
       this.drag = null;
       this.canvas.style.cursor = "grab";
     });
-    this.canvas.addEventListener("pointercancel", () => {
+    this.canvas.addEventListener("pointercancel", (event) => {
+      this.pointers.delete(event.pointerId);
+      this.pinch = null;
       this.drag = null;
     });
     this.canvas.addEventListener("wheel", (event) => {
@@ -197,12 +256,15 @@ export class HexCanvasMap {
       else return;
       event.preventDefault();
       this.draw();
+      this.onCameraChange(this.getCamera());
     });
   }
 
   resize() {
     const bounds = this.canvas.getBoundingClientRect();
     if (bounds.width === 0 || bounds.height === 0) return;
+    const sizeChanged = this.lastSize[0] !== bounds.width || this.lastSize[1] !== bounds.height;
+    const previousCamera = sizeChanged ? this.getCamera() : null;
     const dpr = window.devicePixelRatio || 1;
     const width = Math.round(bounds.width * dpr);
     const height = Math.round(bounds.height * dpr);
@@ -213,9 +275,14 @@ export class HexCanvasMap {
     }
     this.width = bounds.width;
     this.height = bounds.height;
-    if (this.lastSize[0] !== this.width || this.lastSize[1] !== this.height) {
+    if (sizeChanged) {
       this.lastSize = [this.width, this.height];
-      this.fit();
+      if (previousCamera) {
+        this.fitScale = this.calculateFitScale();
+        this.setCamera(previousCamera);
+      } else {
+        this.fit();
+      }
     } else {
       this.draw();
     }
@@ -223,15 +290,23 @@ export class HexCanvasMap {
 
   fit() {
     if (!this.width || !this.height) return;
+    this.fitScale = this.calculateFitScale();
+    this.scale = this.fitScale;
+    const [[west, south], [east, north]] = INITIAL_BOUNDS;
+    const topLeft = projectMercator([west, north]);
+    const bottomRight = projectMercator([east, south]);
+    this.offsetX = (this.width - this.scale * (topLeft[0] + bottomRight[0])) / 2;
+    this.offsetY = (this.height - this.scale * (topLeft[1] + bottomRight[1])) / 2;
+    this.draw();
+  }
+
+  calculateFitScale() {
     const [[west, south], [east, north]] = INITIAL_BOUNDS;
     const topLeft = projectMercator([west, north]);
     const bottomRight = projectMercator([east, south]);
     const boundsWidth = bottomRight[0] - topLeft[0];
     const boundsHeight = bottomRight[1] - topLeft[1];
-    this.scale = Math.min((this.width - 40) / boundsWidth, (this.height - 40) / boundsHeight);
-    this.offsetX = (this.width - this.scale * (topLeft[0] + bottomRight[0])) / 2;
-    this.offsetY = (this.height - this.scale * (topLeft[1] + bottomRight[1])) / 2;
-    this.draw();
+    return Math.max(1, Math.min((this.width - 40) / boundsWidth, (this.height - 40) / boundsHeight));
   }
 
   zoomAt(x, y, factor) {
@@ -241,6 +316,35 @@ export class HexCanvasMap {
     this.offsetY = y - (y - this.offsetY) * ratio;
     this.scale = nextScale;
     this.draw();
+    this.onCameraChange(this.getCamera());
+  }
+
+  startPinch() {
+    const [first, second] = [...this.pointers.values()];
+    const centerX = (first.x + second.x) / 2;
+    const centerY = (first.y + second.y) / 2;
+    this.pinch = {
+      distance: Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)),
+      scale: this.scale,
+      worldX: (centerX - this.offsetX) / this.scale,
+      worldY: (centerY - this.offsetY) / this.scale,
+    };
+  }
+
+  updatePinch() {
+    if (!this.pinch || this.pointers.size < 2) return;
+    const [first, second] = [...this.pointers.values()];
+    const centerX = (first.x + second.x) / 2;
+    const centerY = (first.y + second.y) / 2;
+    const distance = Math.hypot(second.x - first.x, second.y - first.y);
+    this.scale = Math.max(
+      30,
+      Math.min(30000, this.pinch.scale * (distance / this.pinch.distance)),
+    );
+    this.offsetX = centerX - this.pinch.worldX * this.scale;
+    this.offsetY = centerY - this.pinch.worldY * this.scale;
+    this.draw();
+    this.onCameraChange(this.getCamera());
   }
 
   screenPoint(point) {

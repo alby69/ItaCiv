@@ -300,14 +300,19 @@ footer p {
     grid-template-columns: 1fr;
   }
 
+  .map-area {
+    min-height: 58vh;
+  }
+
+  #map,
+  #hex-canvas {
+    height: 58vh;
+    min-height: 0;
+  }
+
   .panel {
     order: 2;
     max-height: none;
     overflow: visible;
-  }
-
-  .map-area,
-  #map {
-    min-height: 58vh;
   }
 }
