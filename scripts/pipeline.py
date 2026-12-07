@@ -23,6 +23,16 @@ from scripts.build.world import (
     build_world,
     validate_world,
 )
+from scripts.build.hex_geojson import (
+    DEFAULT_OUTPUT as DEFAULT_HEX_GEOJSON,
+    build_hex_geojson,
+    validate_hex_collection,
+)
+from scripts.build.hydro import (
+    DEFAULT_OUTPUT as DEFAULT_HYDRO,
+    build_hydro_geojson,
+    validate_hydro_collection,
+)
 from scripts.build.population_lenses import (
     DEFAULT_OUTPUT as DEFAULT_LENSES,
     DEFAULT_REPORT as DEFAULT_LENSES_REPORT,
@@ -48,11 +58,20 @@ from scripts.sources.istat import (
     ROOT,
     fetch_sources,
 )
-from scripts.sources.natural_earth import NATURAL_EARTH_LAND
+from scripts.sources.natural_earth import (
+    NATURAL_EARTH_LAND,
+    NATURAL_EARTH_WATER_SOURCES,
+)
 from scripts.sources.copernicus_dem import (
     COPERNICUS_DEM_GLO90,
     DEFAULT_TILE_DIR as DEFAULT_DEM_TILE_DIR,
     fetch_copernicus_dem,
+)
+from scripts.sources.esa_worldcover import (
+    DEFAULT_GRID_PATH as DEFAULT_WORLDCOVER_GRID,
+    ESA_WORLDCOVER,
+    fetch_esa_worldcover_grid,
+    worldcover_tile_url,
 )
 from scripts.sources.istat_population_grid import (
     DEFAULT_GRID as DEFAULT_POPULATION_GRID,
@@ -114,7 +133,11 @@ def _check_manifest() -> None:
 
 def command_list() -> None:
     print("Fonti configurate:")
-    for source in (*REMOTE_SOURCES, NATURAL_EARTH_LAND):
+    for source in (
+        *REMOTE_SOURCES,
+        NATURAL_EARTH_LAND,
+        *NATURAL_EARTH_WATER_SOURCES,
+    ):
         path = RAW_DIR / source.filename
         state = "presente" if path.is_file() else "da scaricare"
         print(f"- {source.id}: {source.filename} ({state})")
@@ -134,12 +157,44 @@ def command_list() -> None:
         else 0
     )
     print(f"- {COPERNICUS_DEM_GLO90.id}: {dem_tiles} tile in cache locale")
+    print(
+        f"- {ESA_WORLDCOVER.id}: "
+        f"{DEFAULT_WORLDCOVER_GRID.relative_to(ROOT)} "
+        f"({'presente' if DEFAULT_WORLDCOVER_GRID.is_file() else 'da scaricare'})"
+    )
 
 
 def command_fetch(*, refresh: bool = False) -> None:
+    catalog_path = ROOT / "data/sources.json"
+    previous_worldcover_assets: list[dict[str, str]] = []
+    if catalog_path.is_file():
+        previous_catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        previous_source = next(
+            (
+                source
+                for source in previous_catalog.get("sources", [])
+                if source.get("id") == ESA_WORLDCOVER.id
+            ),
+            {},
+        )
+        assets = previous_source.get("remote_assets", [])
+        if not isinstance(assets, list) or any(
+            not isinstance(asset, dict)
+            or not isinstance(asset.get("tile"), str)
+            or not isinstance(asset.get("url"), str)
+            for asset in assets
+        ):
+            raise ValueError("remote_assets ESA WorldCover non validi nel catalogo")
+        previous_worldcover_assets = [
+            {"tile": asset["tile"], "url": asset["url"]} for asset in assets
+        ]
+
     manifest = fetch_sources(
         refresh=refresh,
-        additional_sources=(NATURAL_EARTH_LAND,),
+        additional_sources=(
+            NATURAL_EARTH_LAND,
+            *NATURAL_EARTH_WATER_SOURCES,
+        ),
     )
     grid_provenance = fetch_population_grid(refresh=refresh)
     grid_summary = grid_provenance.pop("summary")
@@ -189,11 +244,35 @@ def command_fetch(*, refresh: bool = False) -> None:
         }
     )
 
+    worldcover_provenance = fetch_esa_worldcover_grid(refresh=refresh)
+    worldcover_file_record = worldcover_provenance["file"]
+    manifest["files"].append(
+        {"source_id": ESA_WORLDCOVER.id, **worldcover_file_record}
+    )
+    catalog["sources"].append(
+        {
+            "id": ESA_WORLDCOVER.id,
+            "title": ESA_WORLDCOVER.title,
+            "publisher": ESA_WORLDCOVER.publisher,
+            "homepage": ESA_WORLDCOVER.homepage,
+            "license": ESA_WORLDCOVER.license,
+            "description": ESA_WORLDCOVER.description,
+            "used_for": list(ESA_WORLDCOVER.used_for),
+            "vintage": ESA_WORLDCOVER.vintage,
+            "files": [worldcover_file_record],
+            "remote_assets": previous_worldcover_assets,
+        }
+    )
+
     atomic_write_json(MANIFEST_PATH, manifest)
     atomic_write_json(ROOT / "data/sources.json", catalog)
 
     print(f"Scaricati/verificati {len(manifest['files'])} file.")
     print(f"Copernicus DEM GLO-90: {dem_provenance['tiles']} tile verificati.")
+    print(
+        "ESA WorldCover: griglia tile verificata "
+        f"({worldcover_provenance['tiles_in_grid']} tile; COG letti via HTTP Range)."
+    )
     print(
         "Griglia ISTAT 2021: "
         f"{grid_summary['records']:,} celle popolate, "
@@ -226,6 +305,31 @@ def command_build() -> None:
 
 def command_world() -> None:
     report = build_world()
+    selected = next(
+        resolution
+        for resolution in report["resolutions"]
+        if resolution["radius_km"] == report["selected_radius_km"]
+    )
+    catalog_path = ROOT / "data/sources.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    worldcover_source = next(
+        (
+            source
+            for source in catalog["sources"]
+            if source.get("id") == ESA_WORLDCOVER.id
+        ),
+        None,
+    )
+    if worldcover_source is None:
+        raise ValueError(
+            "fonte ESA WorldCover assente dal catalogo: eseguire prima `fetch`"
+        )
+    worldcover_source["remote_assets"] = [
+        {"tile": tile, "url": worldcover_tile_url(tile)}
+        for tile in selected["cover_tiles"]
+    ]
+    atomic_write_json(catalog_path, catalog)
+
     print(f"Mondo esagonale generato: {DEFAULT_WORLD}")
     print(f"Confronto risoluzioni: {DEFAULT_RESOLUTION_REPORT}")
     print(f"Raggio selezionato: {report['selected_radius_km']:g} km")
@@ -236,11 +340,6 @@ def command_world() -> None:
             f"{resolution['italian_cells']:,} celle italiane, "
             f"{resolution['json_bytes']:,} byte JSON."
         )
-    selected = next(
-        resolution
-        for resolution in report["resolutions"]
-        if resolution["radius_km"] == report["selected_radius_km"]
-    )
     print(
         "Elevazione GLO-90: "
         f"{selected['elevation_sampled_cells']:,}/"
@@ -248,11 +347,22 @@ def command_world() -> None:
         f"{selected['elevation_fallback_cells']:,} punti rappresentativi "
         "di fallback."
     )
+    print(
+        "Copertura ESA WorldCover: "
+        f"{selected['cover_sampled_cells']:,}/"
+        f"{selected['italian_cells']:,} celle italiane, "
+        f"{len(selected['cover_tiles'])} tile COG letti."
+    )
 
 
 def command_lenses() -> None:
     report = build_population_lenses()
+    hex_cells = build_hex_geojson()
     print(f"Lenti esagonali generate: {DEFAULT_LENSES}")
+    print(
+        f"Geometrie esagonali WGS84 generate: {hex_cells:,} celle "
+        f"({DEFAULT_HEX_GEOJSON})."
+    )
     print(
         f"Popolazione 2026: {report['population_2026']:,}; "
         f"65+: {report['age_65_plus_2026']:,}.".replace(",", ".")
@@ -274,6 +384,16 @@ def command_lenses() -> None:
     print(f"Report: {DEFAULT_LENSES_REPORT}")
 
 
+def command_hydro() -> None:
+    report = build_hydro_geojson()
+    print(
+        f"Layer idrografico generato: {DEFAULT_HYDRO} "
+        f"({report['features']:,} elementi; "
+        f"{report['lakes']:,} laghi/bacini, {report['rivers']:,} fiumi; "
+        f"{report['bytes']:,} byte).".replace(",", ".")
+    )
+
+
 def command_check() -> None:
     _check_manifest()
     if not DEFAULT_INTERIM.is_file():
@@ -285,13 +405,27 @@ def command_check() -> None:
         raise ValueError("world.json assente: eseguire prima `pipeline.py world`")
     if not DEFAULT_LENSES.is_file():
         raise ValueError("lenses.json assente: eseguire prima `pipeline.py lenses`")
+    if not DEFAULT_HEX_GEOJSON.is_file():
+        raise ValueError(
+            "hexes.geojson assente: eseguire prima `pipeline.py lenses`"
+        )
+    if not DEFAULT_HYDRO.is_file():
+        raise ValueError("hydro.geojson assente: eseguire prima `pipeline.py hydro`")
 
     collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
     world = json.loads(DEFAULT_WORLD.read_text(encoding="utf-8"))
     lenses = json.loads(DEFAULT_LENSES.read_text(encoding="utf-8"))
+    hex_collection = json.loads(DEFAULT_HEX_GEOJSON.read_text(encoding="utf-8"))
+    hydro_collection = json.loads(DEFAULT_HYDRO.read_text(encoding="utf-8"))
     validate_world(world)
     validate_population_grid(DEFAULT_POPULATION_GRID)
-    validate_lenses(lenses, world, sha256_file(DEFAULT_WORLD))
+    world_sha256 = sha256_file(DEFAULT_WORLD)
+    validate_lenses(lenses, world, world_sha256)
+    validate_hex_collection(hex_collection, world, world_sha256)
+    validate_hydro_collection(
+        hydro_collection,
+        sha256_file(DEFAULT_HEX_GEOJSON),
+    )
     features = collection.get("features", [])
     regional_data = load_population_csv(DEFAULT_CSV)
     expected_population = sum(row["total"][2] for row in regional_data.values())
@@ -314,8 +448,8 @@ def command_check() -> None:
         raise ValueError("lenses.json non riconciliato con i totali POSAS comunali")
     _print_report(report, include_crosswalk_count=False)
     print(
-        "OK: manifest, interim, GeoJSON regionale, world.json e lenti esagonali "
-        "verificati."
+        "OK: manifest, interim, GeoJSON regionale, world.json, lenti esagonali "
+        "e geometrie/layer idrografico per la mappa verificati."
     )
 
 
@@ -325,6 +459,7 @@ def command_all(*, refresh: bool = False) -> None:
     command_build()
     command_world()
     command_lenses()
+    command_hydro()
     command_check()
 
 
@@ -344,17 +479,18 @@ def main() -> None:
     subparsers.add_parser("list", help="elenca le fonti e lo stato della cache")
     fetch_parser = subparsers.add_parser(
         "fetch",
-        help="scarica/verifica gli archivi ISTAT e la griglia 2021",
+        help="scarica/verifica gli archivi ISTAT, Natural Earth e la griglia 2021",
     )
     fetch_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     subparsers.add_parser("process", help="valida e normalizza i dati comunali")
     subparsers.add_parser("build", help="genera la mappa regionale esistente")
     subparsers.add_parser("world", help="genera e confronta la griglia esagonale")
     subparsers.add_parser("lenses", help="genera le lenti di popolazione esagonali")
+    subparsers.add_parser("hydro", help="genera i layer Natural Earth di laghi e fiumi")
     subparsers.add_parser("check", help="verifica manifest e output della pipeline")
     all_parser = subparsers.add_parser(
         "all",
-        help="esegue fetch, process, build, world, lenses e check",
+        help="esegue fetch, process, build, world, lenses, hydro e check",
     )
     all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
@@ -375,6 +511,8 @@ def main() -> None:
             command_world()
         elif args.command == "lenses":
             command_lenses()
+        elif args.command == "hydro":
+            command_hydro()
         elif args.command == "check":
             command_check()
         elif args.command == "all":

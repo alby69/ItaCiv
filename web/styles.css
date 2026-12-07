@@ -78,6 +78,21 @@ select {
   font: inherit;
 }
 
+.layer-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0.1rem 0 1rem;
+  font-weight: 500;
+}
+
+.layer-toggle input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: #146ea1;
+}
+
 .legend {
   display: grid;
   gap: 7px;
@@ -91,6 +106,20 @@ select {
   grid-template-columns: 15px 1fr;
   align-items: center;
   gap: 8px;
+}
+
+.legend-gradient {
+  height: 12px;
+  border: 1px solid #72818b55;
+  border-radius: 4px;
+}
+
+.legend-range {
+  display: flex;
+  justify-content: space-between;
+  color: #586875;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .legend-swatch {
@@ -129,6 +158,11 @@ select {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.region-list[hidden],
+.list-heading[hidden] {
+  display: none;
 }
 
 .region-button {

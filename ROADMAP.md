@@ -99,9 +99,11 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 
 - [x] Valutare la fonte di elevazione e i relativi termini: Copernicus DEM GLO-90, release 2021; il DSM include possibili contributi di edifici e vegetazione.
 - [x] Integrare l'elevazione in `world.json`: mediana dei campioni terrestri dei sette punti standard; se nessuno cade su terra, usare il punto rappresentativo dell'intersezione italiana con l'esagono.
-- [ ] Valutare e integrare una fonte di copertura del suolo (ESA WorldCover o Copernicus/CLC); per ora `cover` resta sconosciuta.
+- [x] Integrare ESA WorldCover 2021 v200: `cover` usa la classe modale sui campioni terrestri; i COG vengono letti a blocchi via HTTP Range, senza scaricare i tile completi.
 - [x] Documentare unità, vintage, metodo di campionamento e limiti del DSM nel contratto; il report di build conta i fallback e la copertura.
-- [ ] Completare le regole per coste, laghi, fiumi e uso del suolo; mantenere le tabelle di codifica nel JSON e nei contratti.
+- [x] Documentare i codici delle 11 classi WorldCover, la licenza CC BY 4.0 e l'attribuzione richiesta.
+- [x] Integrare laghi, bacini e corsi d'acqua Natural Earth 1:10m come layer WGS84 separato, ritagliato sul perimetro della mappa e attivabile anche nella vista regionale; deduplicare gli elementi identici e legare il file alle geometrie esagonali con SHA-256.
+- [ ] Valutare ulteriori dettagli costieri e regole per lagune/isolotti senza confonderli con la classificazione terra/acqua generalizzata; completare le scelte di visualizzazione dell'uso del suolo.
 - [ ] Valutare strade e ferrovie da fonti riutilizzabili (es. OSM); aggiungerle come layer opzionali con data di estrazione e attribuzione richiesta.
 - [ ] Controllare che le semplificazioni non cancellino isole, coste strette, lagune e aree montane.
 
@@ -111,7 +113,8 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 
 - [ ] Sostituire gradualmente la vista prototipale MapLibre con Canvas 2D e moduli JavaScript statici, dopo che formato e griglia sono stabili.
 - [ ] Separare `camera`, `hex`, `world`, `render`, `ui` e `app`; aggiungere solo le astrazioni utili al progetto.
-- [ ] Implementare pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti, legenda e ricerca per comune/città.
+- [x] Estendere il prototipo browser con vista Regioni/Esagoni, selezione cella, pannello informativo e temi demografici, WorldCover, quota e terra/acqua.
+- [ ] Portare e completare in Canvas pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti, legenda e ricerca per comune/città.
 - [ ] Disegnare terreno e confini; aggiungere etichette e simboli solo se rimangono leggibili alle diverse scale.
 - [ ] Rendere condivisibile lo stato essenziale nell'URL (lente, selezione e inquadratura); garantire uso da tastiera e layout mobile.
 - [ ] Misurare il frame rate e il costo dei layer; cullare celle fuori viewport e non ridisegnare continuamente la mappa ferma.
@@ -145,7 +148,7 @@ Aggiungere una fonte e una funzionalità per volta; ogni voce necessita di test,
 
 ## Prossimo passo concreto
 
-Le Fasi 1–5 sono completate; la Fase 6 è in corso. L'elevazione Copernicus GLO-90 è ora integrata e verificata in `world.json`. Il prossimo passo della Fase 6 è scegliere e integrare la copertura del suolo, poi completare la verifica dei layer costieri e idrografici. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
+Le Fasi 1–5 sono completate; la Fase 6 è in corso. Elevazione Copernicus GLO-90, classi ESA WorldCover e layer idrografici Natural Earth sono integrati nel prototipo web. Il prossimo passo è valutare fonti riutilizzabili per strade e ferrovie, quindi misurare qualità e leggibilità dei dettagli costieri. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
 
 ## Registro di avanzamento
 
@@ -164,3 +167,7 @@ Le Fasi 1–5 sono completate; la Fase 6 è in corso. L'elevazione Copernicus GL
 - 2026-12-07: completata la Fase 4: griglia odd-r in Python e JavaScript con fixture comuni; benchmark su raggi 5, 7,5 e 10 km; confini ISTAT da EPSG:32632 a EPSG:3035, area italiana per cella e classificazione di contesto con Natural Earth 5.1.1. Selezionato raggio iniziale 5 km (123 × 180 celle, 5.221 italiane, world.json 383.784 byte non compresso / 11.028 gzip); area sulle celle 301.438,295 km², con scarto 0,0012 km² dalla geometria di origine. 317 celle hanno usato il fallback areale senza campioni di regione e due il fallback al codice comunale per discrepanze fra layer. Quattro geometrie sorgente corrette con `make_valid`. Il rebuild è risultato deterministico. Nessun dato di popolazione è stato distribuito.
 - 2026-12-07: completata e verificata la Fase 5 con `pipeline.py all`: 6 file sorgente verificati, 7.896 comuni, 805.392 record POSAS, quattro lenti, totali esatti di 58.942.828 residenti e 14.820.500 residenti 65+. Il download della griglia è ripetibile e validato per 171.298 record e i totali ISTAT; corretti anche i casi costieri in cui il centro di una cella censuaria ricade su acqua. Aggiunti test per parser, lettura cache, allocazioni e contratto: 29 test passano; Pylance senza diagnostiche nei file modificati. `world.json` e `lenses.json` pesano circa 1,67 MB complessivi. Restano da verificare i termini di riuso del layer specifico prima di redistribuire pubblicamente i dati derivati.
 - 2026-12-07: integrato Copernicus DEM GLO-90 (DSM, release 2021) in `world.json`, con cache e manifest dei 136 tile della copertura geografica selezionata. Per ogni esagono italiano è stata generata una quota mediana in metri; 317 celle costiere o insulari senza campioni standard usano un punto rappresentativo terrestre. L'intera pipeline `python -m scripts.pipeline all` passa, tutte le 5.221 celle italiane hanno quota, i totali delle lenti restano invariati e 32 test Python passano. Aggiunti `rasterio`, test per tile/NoData, provenienza e metodologia nei contratti e README. La copertura del suolo e i layer idrografici restano da completare.
+- 2026-12-07: integrata ESA WorldCover 2021 v200 (10 m, CC BY 4.0) per la classe modale dei sette campioni terrestri per esagono. I COG di 17 tile sono letti via HTTP Range; l'indice ufficiale da 2.631 tile è cache-ato e hashato, mentre URL e tile usati sono nel catalogo/report. Sono classificate 5.213/5.221 celle italiane; le 8 celle sconosciute sono costiere e i loro punti rappresentativi cadono fuori da ogni impronta tile ESA, quindi non viene assegnata una classe artificiale. `world.json` misura 383.316 byte; `pipeline check` e 36 test passano; Pylance non segnala diagnostiche nei file modificati. Restano da integrare i layer idrografici e costieri.
+- 2026-12-07: aggiunto il prototipo browser per visualizzare gli esagoni e alternare copertura del suolo, quota, contesto terra/acqua e quattro lenti demografiche; la vista regionale ISTAT resta disponibile. Il builder produce 5.221 poligoni GeoJSON WGS84 con hash legato a `world.json`; geometrie e lenti sono controllate da `pipeline check`. Tutti i 39 test Python passano, i 5 test JavaScript passano e i poligoni generati risultano validi.
+- 2026-12-07: integrati i quattro archivi Natural Earth 1:10m per laghi, fiumi e supplementi europei nella cache, nel catalogo e nel manifest. Il builder genera `web/data/hydro.geojson` in WGS84, ritagliato al perimetro esagonale con margine di 0,75°, hashato rispetto a `hexes.geojson` e validato per geometria e presenza dei due tipi; l'output attuale contiene 127 elementi (41 laghi/bacini e 86 fiumi/assi lacustri). Il browser offre un interruttore dei layer nella vista esagonale e regionale. I supplementi europei sono selettivi e il layer non è un inventario idrografico esaustivo.
+- 2026-12-07: verificati `pipeline hydro` e `pipeline check`; 44 test Python e 5 test JavaScript passano, `node --check` e `git diff --check` sono puliti. Pylance non segnala diagnostiche nei file Python aggiornati.

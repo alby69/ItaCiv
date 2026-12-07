@@ -56,7 +56,8 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
   "sources": [
     "istat_municipal_boundaries_2026",
     "natural_earth_land_10m",
-    "copernicus_dem_glo90"
+    "copernicus_dem_glo90",
+    "esa_worldcover_2021_v200"
   ],
   "regions": [],
   "owner_region": [-3],
@@ -65,8 +66,21 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
   "elevation_m": [null],
   "cover": [0],
   "tables": {
-    "water": [{"id": 0, "name": "land"}, {"id": 1, "name": "water"}],
-    "cover": [{"id": 0, "name": "unknown"}]
+    "water": [{"id": 0, "name": "terra"}, {"id": 1, "name": "acqua"}],
+    "cover": [
+      {"id": 0, "name": "sconosciuta"},
+      {"id": 10, "name": "copertura arborea"},
+      {"id": 20, "name": "arbusteti"},
+      {"id": 30, "name": "praterie"},
+      {"id": 40, "name": "coltivi"},
+      {"id": 50, "name": "aree costruite"},
+      {"id": 60, "name": "suolo nudo o vegetazione rada"},
+      {"id": 70, "name": "neve e ghiaccio"},
+      {"id": 80, "name": "acque permanenti"},
+      {"id": 90, "name": "zone umide erbacee"},
+      {"id": 95, "name": "mangrovieti"},
+      {"id": 100, "name": "muschi e licheni"}
+    ]
   }
 }
 ```
@@ -76,14 +90,32 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
 - `land_area_km2` è la superficie italiana nella cella secondo i confini comunali generalizzati ISTAT, non l'area dell'esagono intero. Vale `0` per celle senza territorio italiano.
 - `land_area_km2` deriva dall'intersezione geometrica in EPSG:3035 fra l'esagono e l'unione dei confini comunali ISTAT; è serializzata al metro quadrato. La precisione numerica non implica accuratezza territoriale al metro: resta quella delle geometrie generalizzate della fonte.
 - `owner_region`: per una cella che interseca territorio italiano prevale sempre la regione italiana, anche se la cella è mista costa/acqua. Per le altre celle, la maggioranza dei sette campioni determina `-2` (terra estera di contesto) o `-1` (acqua).
-- `water` è un ID di `tables.water`: `0` significa terra, `1` acqua. La classificazione usa la maggioranza degli stessi sette campioni e i poligoni di terra Natural Earth 1:10m. È un contesto cartografico generalizzato, non una classificazione idrografica; laghi, fiumi e coste più dettagliati sono rinviati alla Fase 6. `cover` è un ID di `tables.cover`.
-- `sources` cita gli ID in `sources.json` che definiscono le geometrie amministrative, il contesto terra/acqua e i dati di elevazione.
+- `water` è un ID di `tables.water`: `0` significa terra, `1` acqua. La classificazione usa la maggioranza degli stessi sette campioni e i poligoni di terra Natural Earth 1:10m. È un contesto cartografico generalizzato, non una classificazione idrografica; il dettaglio di laghi e fiumi è fornito separatamente da `hydro.geojson`.
+- `cover` usa i codici di classe originali ESA WorldCover 2021 v200; `0` indica classe sconosciuta o campione NoData. Per ogni cella con territorio italiano viene scelta la classe modale fra i campioni validi negli stessi sette punti terrestri usati per elevazione e regioni; in caso di parità prevale il codice minore. È un campionamento puntuale, non un conteggio areale né una classificazione a risoluzione di 10 m per esagono: la griglia ha raggio 5 km.
+- `sources` cita gli ID in `sources.json` che definiscono geometrie amministrative, contesto terra/acqua, elevazione e copertura del suolo.
 - `water` può essere `null` se la copertura è sconosciuta; `0` e gli altri ID restano categorie definite dalla tabella.
 - `elevation_m` è la quota in metri del DSM Copernicus GLO-90 (release 2021), arrotondata al metro. Per ogni cella con territorio italiano si usa la mediana dei valori raster nei punti terrestri fra i sette campioni geometrici standard. Se nessuno dei sette punti cade nel territorio comunale, si campiona un punto rappresentativo dell'intersezione terra-cella; il report registra questi fallback. `null` indica che il raster non ha fornito un valore valido.
 - GLO-90 è un modello digitale di superficie, non un modello del solo suolo nudo: edifici e vegetazione possono influenzare la quota. La mediana dei punti è un riepilogo per cella, non una media areale; le celle senza territorio italiano non ricevono valori.
+- ESA WorldCover 2021 v200 classifica il territorio in 11 categorie e ha licenza CC BY 4.0. Il piccolo indice tile viene conservato e hashato; i COG 10 m necessari sono letti via HTTP Range e i relativi URL/tile ID sono registrati in `sources.json` e nel report di risoluzione, senza scaricare localmente i tile completi. Attribuzione per la mappa: `© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.`
 - Campi di nuovi temi non vanno aggiunti senza aggiornare questo contratto e i controlli automatici.
 
 L'assegnazione regionale serve per contorni, selezione e controlli. Non sostituisce la vera aggregazione dei valori comunali usata per le lenti.
+
+### `hexes.geojson` per il browser
+
+- Il builder esporta una feature Polygon WGS84 per ogni cella con territorio italiano. La geometria è l'esagono intero, proiettato da EPSG:3035 a EPSG:4326; lungo coste e isole può quindi estendersi sul mare.
+- `Feature.id` e `properties.cell_index` contengono l'indice row-major di `world.json`. Il browser usa tale indice per unire le geometrie agli array di `world.json` e `lenses.json`; i valori non vengono duplicati nel GeoJSON.
+- Il membro GeoJSON `world_sha256` lega le geometrie alla precisa versione di `world.json`. `pipeline check` controlla hash, numero e ordine delle celle, anelli chiusi e coordinate geografiche.
+- `python -m scripts.pipeline lenses` rigenera le lenti e le geometrie; `python -m scripts.pipeline all` ricostruisce l'intera sequenza.
+
+### `hydro.geojson` per i layer idrografici
+
+- Il builder combina i quattro archivi Natural Earth 1:10m di laghi, fiumi e supplementi europei, ritagliandoli al rettangolo geografico di `hexes.geojson` con un margine di 0,75 gradi. Le geometrie rimangono in WGS84.
+- Il documento è una `FeatureCollection` con `version`, `hexes_sha256`, `clip_bounds`, gli ID `sources` e le feature. L'hash lega il ritaglio alla versione delle geometrie esagonali; `pipeline check` lo convalida.
+- Ogni feature ha un ID progressivo e proprietà `kind` (`lake` o `river`), `source_id`, `name`, `feature_class` e `scale_rank`. I laghi sono `Polygon`/`MultiPolygon`; i fiumi e gli assi lacustri sono `LineString`/`MultiLineString`. Duplicati geometrici identici fra fonte base e supplemento vengono emessi una sola volta.
+- Il builder rifiuta output privi di almeno un elemento per ciascun tipo, geometrie non valide non riparabili e input con hash o fonti non validi. L'interfaccia consente di attivare/disattivare entrambi i layer, anche nella vista regionale.
+- Natural Earth 1:10m è generalizzato; i supplementi europei basati su CCM 2.1 (2008) comprendono elementi selezionati. Il layer è solo contesto cartografico, non un inventario idrografico esaustivo né un dato di portata o qualità dell'acqua.
+- `python -m scripts.pipeline hydro` rigenera il file dopo `fetch` e `lenses`; `python -m scripts.pipeline all` esegue l'intera sequenza.
 
 ## 5. `lenses.json`
 
@@ -134,6 +166,7 @@ files[{file, url, retrieved, sha256, bytes}]
 ```
 
 - Il manifest locale della cache registra gli stessi metadati per ogni download. `retrieved` è `null` per un file già presente nel repository quando non è nota la data di acquisizione.
+- Una fonte raster COG interrogata via HTTP Range può registrare il file indice locale in `files` e gli URL degli asset remoti usati in `remote_assets`; i tile remoti non sono presentati come file locali né come hash verificati.
 - L'output web cita solo i file effettivamente usati nell'ultima elaborazione, quando la pipeline può determinarlo.
 - Codice e dataset hanno licenze distinte. Una fonte senza licenza/termini di riuso chiariti non entra nel pacchetto pubblicato.
 
@@ -160,5 +193,6 @@ La futura pipeline `check` deve almeno verificare:
 5. Le somme per cella riconciliano con i totali sorgente; se anno o definizione differiscono, il confronto è disabilitato e la differenza spiegata, non nascosta.
 6. La stessa versione di input genera lo stesso contenuto statistico e geometrico; i timestamp dei manifest sono metadati e non devono rendere casuali i JSON della mappa.
 7. Baseline di dimensione proposta per la prima griglia: `world.json` + lenti ≤ 10 MB non compressi; Fase 4 misura anche gzip e caricamento reale, e può rivedere il target motivandolo.
+8. `hydro.geojson` deve riferirsi all'hash corrente di `hexes.geojson`, contenere geometrie WGS84 valide entro il ritaglio e includere almeno un elemento per ogni tipo dichiarato.
 
 La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. La Fase 5 genera `web/data/lenses.json` usando la griglia ISTAT 2021 esclusivamente come profilo spaziale calibrato ai totali POSAS 2026; il report locale registra le celle non assegnate e i fallback. `world.json` e `lenses.json` occupano insieme circa 1,67 MB non compressi, entro il budget iniziale di 10 MB.

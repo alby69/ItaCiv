@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Mappa della popolazione residente per regione in Italia, 2026.">
-    <title>ItaCiv — Popolazione 2026</title>
+    <meta name="description" content="Mappa interattiva dell'Italia: popolazione, copertura del suolo e quota su griglia esagonale.">
+    <title>ItaCiv — Esplora l'Italia</title>
     <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
     <link rel="stylesheet" href="./styles.css">
   </head>
@@ -12,29 +12,37 @@
     <main class="layout">
       <aside class="panel">
         <header>
-          <p class="eyebrow">ITALIA · DATI ISTAT</p>
+          <p class="eyebrow">ITALIA · DATI APERTI</p>
           <h1>ItaCiv</h1>
           <p class="subtitle">Una mappa per esplorare il Paese</p>
         </header>
 
-        <label for="lens">Lente</label>
-        <select id="lens">
-          <option value="popolazione">Popolazione totale</option>
-          <option value="densita_ab_km2">Densità abitativa</option>
-          <option value="percentuale_over_64">Residenti di 65 anni e oltre</option>
+        <label for="map-view">Vista</label>
+        <select id="map-view">
+          <option value="hex" selected>Griglia esagonale</option>
+          <option value="regions">Regioni ISTAT</option>
         </select>
+
+        <label for="lens">Tema</label>
+        <select id="lens"></select>
+
+        <label class="layer-toggle" for="hydro-visible">
+          <input id="hydro-visible" type="checkbox" checked>
+          Laghi e fiumi
+        </label>
 
         <div id="legend" class="legend" aria-live="polite"></div>
         <section id="selected" class="selected" aria-live="polite">
-          <h2>Seleziona una regione</h2>
-          <p>La mappa mostra dati aggregati a livello regionale.</p>
+          <h2>Seleziona un esagono</h2>
+          <p>Esplora la copertura del suolo, la quota e gli indicatori demografici.</p>
         </section>
 
-        <h2 class="list-heading">Regioni</h2>
+        <h2 id="list-heading" class="list-heading">Regioni</h2>
         <ol id="regions" class="region-list"></ol>
         <footer>
-          <p>Popolazione residente stimata al 1° gennaio 2026.</p>
-          <p>Fonti: ISTAT · Confini regionali generalizzati 2026.</p>
+          <p id="source-note">ESA WorldCover 2021 · classe modale campionata per esagono.</p>
+          <p>Le lenti di popolazione 2026 sono stime spaziali, non conteggi osservati per esagono.</p>
+          <p>Laghi e fiumi: Natural Earth 1:10m, livello generalizzato di contesto.</p>
         </footer>
       </aside>
       <section class="map-area" aria-label="Mappa interattiva dell'Italia">

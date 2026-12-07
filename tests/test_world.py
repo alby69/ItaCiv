@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.build.world import _grid_for_bounds, validate_world
+from scripts.build.world import COVER_TABLE, _grid_for_bounds, validate_world
 
 
 def make_world():
@@ -20,6 +20,7 @@ def make_world():
             "istat_municipal_boundaries_2026",
             "natural_earth_land_10m",
             "copernicus_dem_glo90",
+            "esa_worldcover_2021_v200",
         ],
         "regions": [
             {"code": f"{code:02d}", "name": f"Regione {code}"}
@@ -32,7 +33,7 @@ def make_world():
         "cover": [0],
         "tables": {
             "water": [{"id": 0, "name": "terra"}, {"id": 1, "name": "acqua"}],
-            "cover": [{"id": 0, "name": "sconosciuta"}],
+            "cover": COVER_TABLE,
         },
     }
 
@@ -54,6 +55,12 @@ class WorldTests(unittest.TestCase):
 
     def test_valid_world_obeys_array_and_region_contract(self):
         validate_world(make_world())
+
+    def test_world_accepts_esa_worldcover_class_code(self):
+        world = make_world()
+        world["cover"] = [10]
+
+        validate_world(world)
 
     def test_world_rejects_mismatched_array_lengths(self):
         world = make_world()

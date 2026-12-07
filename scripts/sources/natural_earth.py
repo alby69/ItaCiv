@@ -1,4 +1,4 @@
-"""Natural Earth land polygons used only for map context."""
+"""Natural Earth physical vectors used for map context."""
 
 from scripts.sources import Source
 
@@ -17,4 +17,90 @@ NATURAL_EARTH_LAND = Source(
     used_for=("classificazione terra/acqua di contesto",),
     vintage="5.1.1",
     license="Pubblico dominio",
+)
+
+NATURAL_EARTH_LAKES = Source(
+    id="natural_earth_lakes_10m",
+    title="Lakes and reservoirs, 1:10m",
+    publisher="Natural Earth",
+    homepage="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/",
+    filename="ne_10m_lakes.zip",
+    url="https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_lakes.zip",
+    description=(
+        "Poligoni generalizzati di laghi e bacini; release 5.0.0, usati "
+        "come contesto cartografico e non come inventario idrografico esaustivo."
+    ),
+    used_for=("layer cartografico di laghi e bacini",),
+    vintage="5.0.0",
+    license="Pubblico dominio",
+)
+
+NATURAL_EARTH_LAKES_EUROPE = Source(
+    id="natural_earth_lakes_europe_10m",
+    title="European lakes supplement, 1:10m",
+    publisher="Natural Earth",
+    homepage="https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/",
+    filename="ne_10m_lakes_europe.zip",
+    url="https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_lakes_europe.zip",
+    description=(
+        "Supplemento europeo generalizzato per laghi e bacini, basato sul "
+        "database CCM 2.1 (2008); include solo elementi selezionati."
+    ),
+    used_for=("dettaglio cartografico aggiuntivo dei laghi europei",),
+    vintage="5.0.0 / CCM 2.1 (2008)",
+    license=(
+        "Pubblico dominio secondo i termini Natural Earth; attribuzione "
+        "supplementare alla Commissione Europea facoltativa."
+    ),
+)
+
+NATURAL_EARTH_RIVERS = Source(
+    id="natural_earth_rivers_10m",
+    title="Rivers and lake centerlines, 1:10m",
+    publisher="Natural Earth",
+    homepage=(
+        "https://www.naturalearthdata.com/downloads/"
+        "10m-physical-vectors/10m-rivers-lake-centerlines/"
+    ),
+    filename="ne_10m_rivers_lake_centerlines.zip",
+    url=(
+        "https://naturalearth.s3.amazonaws.com/10m_physical/"
+        "ne_10m_rivers_lake_centerlines.zip"
+    ),
+    description=(
+        "Linee generalizzate di fiumi e assi di laghi; release 5.0.0, "
+        "usate come contesto cartografico, non come reticolo idrografico completo."
+    ),
+    used_for=("layer cartografico di fiumi e assi lacustri",),
+    vintage="5.0.0",
+    license="Pubblico dominio",
+)
+
+NATURAL_EARTH_RIVERS_EUROPE = Source(
+    id="natural_earth_rivers_europe_10m",
+    title="European rivers supplement, 1:10m",
+    publisher="Natural Earth",
+    homepage=(
+        "https://www.naturalearthdata.com/downloads/"
+        "10m-physical-vectors/10m-rivers-lake-centerlines/"
+    ),
+    filename="ne_10m_rivers_europe.zip",
+    url="https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_rivers_europe.zip",
+    description=(
+        "Supplemento europeo generalizzato per fiumi, basato sul database "
+        "CCM 2.1 (2008); include solo i corsi principali selezionati."
+    ),
+    used_for=("dettaglio cartografico aggiuntivo dei fiumi europei",),
+    vintage="5.0.0 / CCM 2.1 (2008)",
+    license=(
+        "Pubblico dominio secondo i termini Natural Earth; attribuzione "
+        "supplementare alla Commissione Europea facoltativa."
+    ),
+)
+
+NATURAL_EARTH_WATER_SOURCES = (
+    NATURAL_EARTH_LAKES,
+    NATURAL_EARTH_LAKES_EUROPE,
+    NATURAL_EARTH_RIVERS,
+    NATURAL_EARTH_RIVERS_EUROPE,
 )

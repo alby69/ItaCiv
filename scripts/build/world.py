@@ -29,6 +29,13 @@ from scripts.sources.copernicus_dem import (
     DEFAULT_TILE_DIR as DEFAULT_DEM_TILE_DIR,
     sample_elevation_points,
 )
+from scripts.sources.esa_worldcover import (
+    DEFAULT_GRID_PATH as DEFAULT_WORLDCOVER_GRID,
+    ESA_WORLDCOVER,
+    LAND_COVER_CLASSES,
+    WorldCoverSampler,
+    dominant_land_cover,
+)
 from scripts.sources.natural_earth import NATURAL_EARTH_LAND
 
 
@@ -48,11 +55,18 @@ WATER_TABLE = [
     {"id": 0, "name": "terra"},
     {"id": 1, "name": "acqua"},
 ]
-COVER_TABLE = [{"id": 0, "name": "sconosciuta"}]
+COVER_TABLE = [
+    {"id": 0, "name": "sconosciuta"},
+    *[
+        {"id": code, "name": name}
+        for code, name in LAND_COVER_CLASSES
+    ],
+]
 WORLD_SOURCES = [
     "istat_municipal_boundaries_2026",
     NATURAL_EARTH_LAND.id,
     "copernicus_dem_glo90",
+    ESA_WORLDCOVER.id,
 ]
 
 
@@ -401,6 +415,7 @@ def _build_world_data(
     *,
     margin_km: float = DEFAULT_MARGIN_KM,
     dem_tile_dir: Path = DEFAULT_DEM_TILE_DIR,
+    worldcover_sampler: WorldCoverSampler,
 ) -> dict[str, Any]:
     grid, origin_easting, origin_northing, extent = _grid_for_bounds(
         geographies.projected_bounds,
@@ -422,6 +437,7 @@ def _build_world_data(
     municipality_region_fallback_cells = 0
     elevation_fallback_cells = 0
     elevation_points_by_cell: dict[int, list[tuple[float, float]]] = {}
+    cover_points_by_cell: dict[int, list[tuple[float, float]]] = {}
     elevation_transformer = Transformer.from_crs(
         METRIC_CRS,
         GEOGRAPHIC_CRS,
@@ -473,6 +489,7 @@ def _build_world_data(
                     elevation_fallback_cells += 1
                 if elevation_coordinates:
                     elevation_points_by_cell[cell_index] = elevation_coordinates
+                    cover_points_by_cell[cell_index] = elevation_coordinates
                 sampled_regions = [
                     _region_for_point(point, geographies) for point in samples
                 ]
@@ -561,6 +578,25 @@ def _build_world_data(
     if sample_offset != len(sampled_elevations) or elevation_sampled_cells == 0:
         raise ValueError("campionamento Copernicus DEM senza valori terrestri")
 
+    flat_cover_points = [
+        point
+        for cell_points in cover_points_by_cell.values()
+        for point in cell_points
+    ]
+    sampled_cover = worldcover_sampler.sample(flat_cover_points)
+    cover_values, cover_tiles = sampled_cover
+    cover_offset = 0
+    cover_sampled_cells = 0
+    for cell_index, cell_points in cover_points_by_cell.items():
+        sample_count = len(cell_points)
+        cell_cover = cover_values[cover_offset : cover_offset + sample_count]
+        cover[cell_index] = dominant_land_cover(cell_cover)
+        if any(value is not None for value in cell_cover):
+            cover_sampled_cells += 1
+        cover_offset += sample_count
+    if cover_offset != len(cover_values) or cover_sampled_cells == 0:
+        raise ValueError("campionamento ESA WorldCover senza classi valide")
+
     cells = grid.cell_count
     if not (
         len(owner_region)
@@ -625,6 +661,10 @@ def _build_world_data(
             "elevation_sampled_cells": elevation_sampled_cells,
             "elevation_missing_cells": italian_cells - elevation_sampled_cells,
             "elevation_sample_points": len(flat_elevation_points),
+            "cover_sampled_cells": cover_sampled_cells,
+            "cover_missing_cells": italian_cells - cover_sampled_cells,
+            "cover_sample_points": len(flat_cover_points),
+            "cover_tiles": cover_tiles,
         },
     }
 
@@ -790,6 +830,7 @@ def build_world(
     output: Path = DEFAULT_WORLD,
     report_path: Path = DEFAULT_RESOLUTION_REPORT,
     dem_tile_dir: Path = DEFAULT_DEM_TILE_DIR,
+    worldcover_grid_path: Path = DEFAULT_WORLDCOVER_GRID,
 ) -> dict[str, Any]:
     geographies = _load_geographies(boundaries_archive, natural_earth_archive)
     comparison: list[dict[str, Any]] = []
@@ -797,34 +838,36 @@ def build_world(
     chosen_content: bytes | None = None
     selected_radius: float | None = None
 
-    for radius_km in RESOLUTION_CANDIDATES_KM:
-        world = _build_world_data(
-            geographies,
-            radius_km,
-            dem_tile_dir=dem_tile_dir,
-        )
-        content = _compact_world_bytes(world)
-        compressed_size = len(gzip.compress(content, mtime=0))
-        counts = world.pop("_build_counts")
-        comparison.append(
-            {
-                "radius_km": radius_km,
-                "cols": world["grid"]["cols"],
-                "rows": world["grid"]["rows"],
-                "grid_cells": world["grid"]["cols"] * world["grid"]["rows"],
-                **counts,
-                "italian_land_area_km2": round(
-                    sum(world["land_area_km2"]),
-                    6,
-                ),
-                "json_bytes": len(content),
-                "gzip_bytes": compressed_size,
-            }
-        )
-        if selected_radius is None and len(content) <= MAX_WORLD_BYTES:
-            selected_radius = radius_km
-            chosen_world = world
-            chosen_content = content
+    with WorldCoverSampler(worldcover_grid_path) as cover_sampler:
+        for radius_km in RESOLUTION_CANDIDATES_KM:
+            world = _build_world_data(
+                geographies,
+                radius_km,
+                dem_tile_dir=dem_tile_dir,
+                worldcover_sampler=cover_sampler,
+            )
+            content = _compact_world_bytes(world)
+            compressed_size = len(gzip.compress(content, mtime=0))
+            counts = world.pop("_build_counts")
+            comparison.append(
+                {
+                    "radius_km": radius_km,
+                    "cols": world["grid"]["cols"],
+                    "rows": world["grid"]["rows"],
+                    "grid_cells": world["grid"]["cols"] * world["grid"]["rows"],
+                    **counts,
+                    "italian_land_area_km2": round(
+                        sum(world["land_area_km2"]),
+                        6,
+                    ),
+                    "json_bytes": len(content),
+                    "gzip_bytes": compressed_size,
+                }
+            )
+            if selected_radius is None and len(content) <= MAX_WORLD_BYTES:
+                selected_radius = radius_km
+                chosen_world = world
+                chosen_content = content
 
     if chosen_world is None or chosen_content is None or selected_radius is None:
         raise ValueError("nessuna risoluzione rispetta il budget di 10 MB")

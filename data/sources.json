@@ -88,6 +88,90 @@
       ]
     },
     {
+      "id": "natural_earth_lakes_10m",
+      "title": "Lakes and reservoirs, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/",
+      "license": "Pubblico dominio",
+      "description": "Poligoni generalizzati di laghi e bacini; release 5.0.0, usati come contesto cartografico e non come inventario idrografico esaustivo.",
+      "used_for": [
+        "layer cartografico di laghi e bacini"
+      ],
+      "vintage": "5.0.0",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_lakes.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_lakes.zip",
+          "retrieved": "2026-12-07T13:16:33Z",
+          "sha256": "0803a06f9c3cb4671d89b68c48b142aad9366ba40f665245e12a913fbc61722a",
+          "bytes": 2349685
+        }
+      ]
+    },
+    {
+      "id": "natural_earth_lakes_europe_10m",
+      "title": "European lakes supplement, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/",
+      "license": "Pubblico dominio secondo i termini Natural Earth; attribuzione supplementare alla Commissione Europea facoltativa.",
+      "description": "Supplemento europeo generalizzato per laghi e bacini, basato sul database CCM 2.1 (2008); include solo elementi selezionati.",
+      "used_for": [
+        "dettaglio cartografico aggiuntivo dei laghi europei"
+      ],
+      "vintage": "5.0.0 / CCM 2.1 (2008)",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_lakes_europe.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_lakes_europe.zip",
+          "retrieved": "2026-12-07T13:16:35Z",
+          "sha256": "c0b1f0da4dce6af3b27c49b3ed11a664d801ff3d140ca5b9814e7e85a35c1de1",
+          "bytes": 185079
+        }
+      ]
+    },
+    {
+      "id": "natural_earth_rivers_10m",
+      "title": "Rivers and lake centerlines, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/",
+      "license": "Pubblico dominio",
+      "description": "Linee generalizzate di fiumi e assi di laghi; release 5.0.0, usate come contesto cartografico, non come reticolo idrografico completo.",
+      "used_for": [
+        "layer cartografico di fiumi e assi lacustri"
+      ],
+      "vintage": "5.0.0",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_rivers_lake_centerlines.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_rivers_lake_centerlines.zip",
+          "retrieved": "2026-12-07T13:16:36Z",
+          "sha256": "ded71b01870855ccfe19b51f2ec14c9bb48fae23c0e9f3c11974d426433b5c38",
+          "bytes": 2079507
+        }
+      ]
+    },
+    {
+      "id": "natural_earth_rivers_europe_10m",
+      "title": "European rivers supplement, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/",
+      "license": "Pubblico dominio secondo i termini Natural Earth; attribuzione supplementare alla Commissione Europea facoltativa.",
+      "description": "Supplemento europeo generalizzato per fiumi, basato sul database CCM 2.1 (2008); include solo i corsi principali selezionati.",
+      "used_for": [
+        "dettaglio cartografico aggiuntivo dei fiumi europei"
+      ],
+      "vintage": "5.0.0 / CCM 2.1 (2008)",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_rivers_europe.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_rivers_europe.zip",
+          "retrieved": "2026-12-07T13:16:37Z",
+          "sha256": "c730ccb4cbe21c1f03d006de4032a0dc69ade342de941d10aa1facab59019dbf",
+          "bytes": 599000
+        }
+      ]
+    },
+    {
       "id": "istat_posas_regional_2026",
       "title": "Popolazione residente regionale per età e sesso, stima 2026",
       "publisher": "ISTAT",
@@ -1102,6 +1186,97 @@
           "retrieved": "2026-12-07T11:56:20Z",
           "sha256": "bafbcd7315cce638fc1bfefd51d93d16d83ae66d9a6647081673f7c4a3815775",
           "bytes": 5266429
+        }
+      ]
+    },
+    {
+      "id": "esa_worldcover_2021_v200",
+      "title": "ESA WorldCover 10 m 2021 v200",
+      "publisher": "European Space Agency / VITO",
+      "homepage": "https://esa-worldcover.org/en/data-access",
+      "license": "Creative Commons Attribution 4.0 International (CC BY 4.0). Per le mappe pubblicate attribuire: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.",
+      "description": "Mappa globale di copertura del suolo a 10 m, anno 2021, versione v200; i campioni italiani sono aggregati per esagono.",
+      "used_for": [
+        "classe di copertura del suolo predominante campionata per esagono"
+      ],
+      "vintage": "2021",
+      "files": [
+        {
+          "file": "data/raw/esa_worldcover_2020_grid.geojson",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v100/2020/esa_worldcover_2020_grid.geojson",
+          "retrieved": "2026-12-07T12:38:31Z",
+          "sha256": "6d3dc7bea6a4fb8b61dffad358be7c086637549429e7091db2895111a1ad814b",
+          "bytes": 5063821
+        }
+      ],
+      "remote_assets": [
+        {
+          "tile": "N33E012",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N33E012_Map.tif"
+        },
+        {
+          "tile": "N36E006",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E006_Map.tif"
+        },
+        {
+          "tile": "N36E009",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E009_Map.tif"
+        },
+        {
+          "tile": "N36E012",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E012_Map.tif"
+        },
+        {
+          "tile": "N36E015",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E015_Map.tif"
+        },
+        {
+          "tile": "N39E006",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E006_Map.tif"
+        },
+        {
+          "tile": "N39E009",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E009_Map.tif"
+        },
+        {
+          "tile": "N39E012",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E012_Map.tif"
+        },
+        {
+          "tile": "N39E015",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E015_Map.tif"
+        },
+        {
+          "tile": "N39E018",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N39E018_Map.tif"
+        },
+        {
+          "tile": "N42E006",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E006_Map.tif"
+        },
+        {
+          "tile": "N42E009",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E009_Map.tif"
+        },
+        {
+          "tile": "N42E012",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E012_Map.tif"
+        },
+        {
+          "tile": "N42E015",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N42E015_Map.tif"
+        },
+        {
+          "tile": "N45E006",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N45E006_Map.tif"
+        },
+        {
+          "tile": "N45E009",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N45E009_Map.tif"
+        },
+        {
+          "tile": "N45E012",
+          "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N45E012_Map.tif"
         }
       ]
     }

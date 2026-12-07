@@ -29,6 +29,8 @@ python -m http.server 8000 --directory web
 
 Aprire quindi <http://localhost:8000>. La mappa usa MapLibre GL JS e una basemap pubblica via CDN; per visualizzarla è necessaria una connessione internet.
 
+La vista iniziale è la griglia esagonale (raggio 5 km): dal menu **Tema** si possono scegliere le quattro lenti demografiche, la copertura ESA WorldCover, la quota Copernicus o il contesto terra/acqua. Il controllo **Laghi e fiumi** attiva o nasconde il layer Natural Earth, disponibile anche nella vista regionale. **Vista → Regioni ISTAT** mantiene la mappa regionale precedente. Cliccando un esagono si vedono i valori e la provenienza. Per rigenerare le geometrie WGS84 richieste dal browser, eseguire `python -m scripts.pipeline lenses` dopo `world`; poi `python -m scripts.pipeline hydro` aggiorna il layer idrografico. `python -m scripts.pipeline all` esegue la sequenza completa.
+
 ### Pipeline dati
 
 Richiede Python 3.10+ e le dipendenze in `requirements.txt`. I comandi disponibili sono:
@@ -45,9 +47,9 @@ python -m scripts.pipeline all
 python -m scripts.pipeline serve
 ```
 
-`fetch` scarica e verifica gli archivi ISTAT, la griglia di popolazione ISTAT 2021, Natural Earth e i tile Copernicus DEM GLO-90 in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json` con la quota GLO-90; `lenses` genera le prime lenti esagonali; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
+`fetch` scarica e verifica gli archivi ISTAT, la griglia di popolazione ISTAT 2021, Natural Earth (terra, laghi e fiumi), i tile Copernicus DEM GLO-90 e l'indice ESA WorldCover in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. I COG ESA WorldCover 10 m non vengono scaricati per intero: ogni comando `world` legge via HTTP Range solo i blocchi necessari per classificare i campioni, quindi richiede accesso a Internet. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json` con quota GLO-90 e classe WorldCover modale; `lenses` genera le lenti demografiche e `web/data/hexes.geojson`; `hydro` ritaglia laghi e corsi d'acqua sull'estensione della mappa e produce `web/data/hydro.geojson`; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
 
-La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La build confronta anche 7,5 e 10 km: il mondo selezionato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa 377.680 byte non compressi. `world.json` include la quota in metri del DSM Copernicus GLO-90 (release 2021), campionata in tutte le celle italiane; 317 celle costiere o insulari senza campioni standard usano un punto rappresentativo terrestre. Il DSM può includere l'altezza di edifici e vegetazione. La geometria combina i confini comunali ISTAT, la classificazione terra/acqua di contesto da Natural Earth 1:10m e i dati di elevazione Copernicus; la copertura del suolo non è ancora integrata.
+La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. `world` confronta anche 7,5 e 10 km; `cover` riporta la classe ESA WorldCover 2021 v200 più frequente nei sette campioni terrestri: 5.213 delle 5.221 celle italiane hanno almeno un campione valido. Le altre otto restano sconosciute perché i punti rappresentativi costieri non ricadono nell'impronta di alcun tile ESA indicizzato; non viene inventata una classe di fallback. È un riepilogo puntuale e non una media areale; i tile COG a 10 m sono letti in modo selettivo via HTTP Range. La fonte è CC BY 4.0 e richiede l'attribuzione `© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.` La quota proviene dal DSM Copernicus GLO-90 (release 2021); edifici e vegetazione possono influenzarla.
 
 ## Prime lenti esagonali
 
@@ -66,7 +68,9 @@ Il servizio ArcGIS ISTAT consultato non dichiara una licenza specifica per il la
 - [ISTAT — Servizio dati della griglia censuaria 2021](https://geoportale.istat.it/server/rest/services/Griglia/GrigliaCensPop2021_1kmq_Ind/MapServer)
 - [ISTAT — Basi territoriali e variabili censuarie](https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/)
 - [Natural Earth — Poligoni terrestri 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) (pubblico dominio; usato solo per il contesto terra/acqua)
+- [Natural Earth — Laghi e bacini 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-lakes/) e [fiumi/assi lacustri 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/) (pubblico dominio; i supplementi europei includono elementi selezionati e non sono inventari esaustivi)
 - [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/) (DSM, release 2021; consultare i termini ufficiali di accesso e riuso)
+- [ESA WorldCover 2021 v200](https://registry.opendata.aws/esa-worldcover-vito/) (10 m; CC BY 4.0; attribuzione richiesta)
 
 Verificare le condizioni di licenza/riutilizzo indicate dai rispettivi produttori prima di redistribuire i dati. Consultare [ROADMAP.md](ROADMAP.md) per stato, limiti e prossimi passi.
 
