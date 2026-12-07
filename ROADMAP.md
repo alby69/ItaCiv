@@ -111,13 +111,13 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 
 ### Fase 7 — Mappa Canvas e interazione in stile usaciv
 
-- [ ] Sostituire gradualmente la vista prototipale MapLibre con Canvas 2D e moduli JavaScript statici, dopo che formato e griglia sono stabili.
-- [ ] Separare `camera`, `hex`, `world`, `render`, `ui` e `app`; aggiungere solo le astrazioni utili al progetto.
+- [x] Avviare la migrazione graduale: la vista esagonale usa Canvas 2D in un modulo JavaScript statico, mentre la vista regionale resta su MapLibre.
+- [ ] Completare la separazione dei moduli `camera`, `hex`, `world`, `render`, `ui` e `app`; il primo renderer Canvas è estratto, ma la camera e la UI sono ancora integrate nell'app.
 - [x] Estendere il prototipo browser con vista Regioni/Esagoni, selezione cella, pannello informativo e temi demografici, WorldCover, quota e terra/acqua.
-- [ ] Portare e completare in Canvas pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti, legenda e ricerca per comune/città.
-- [ ] Disegnare terreno e confini; aggiungere etichette e simboli solo se rimangono leggibili alle diverse scale.
-- [ ] Rendere condivisibile lo stato essenziale nell'URL (lente, selezione e inquadratura); garantire uso da tastiera e layout mobile.
-- [ ] Misurare il frame rate e il costo dei layer; cullare celle fuori viewport e non ridisegnare continuamente la mappa ferma.
+- [x] Portare in Canvas pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti e legenda; ricerca per comune/città ancora da implementare.
+- [x] Disegnare le celle, i loro confini e i layer idrografici/trasporti; etichette e simboli restano da valutare alle diverse scale.
+- [ ] Rendere condivisibile lo stato essenziale nell'URL (lente, selezione e inquadratura); completare accessibilità da tastiera e layout mobile.
+- [ ] Misurare il frame rate e il costo dei layer; il renderer culla già le celle fuori viewport e ridisegna su interazione o cambio dati, ma le prestazioni non sono ancora profilate.
 
 **Uscita:** navigazione fluida e coerente su desktop e telefono, senza dipendenze di build frontend non necessarie.
 
@@ -173,3 +173,4 @@ Le Fasi 1–6 sono completate per il prototipo: oltre ai layer, `pipeline check`
 - 2026-12-07: verificati `pipeline hydro` e `pipeline check`; 44 test Python e 5 test JavaScript passano, `node --check` e `git diff --check` sono puliti. Pylance non segnala diagnostiche nei file Python aggiornati.
 - 2026-12-07: aggiunti i layer facoltativi Natural Earth 1:10m di strade e ferrovie, ritagliati sullo stesso perimetro dei dati idrografici. Per coerenza con la scala nazionale è stata preferita la rete generalizzata Natural Earth a OSM ad alto dettaglio; il layer non è esaustivo, esclude rotte traghetto e riporta attribuzione e data di acquisizione, con hash e URL nel file e nel manifest. Il build produce 1.971 elementi (1.035 strade, 936 ferrovie; circa 3,06 MB) e `pipeline check` confronta la provenienza con gli archivi correnti. 48 test Python e 5 JavaScript passano; sintassi JS valida e nessuna diagnostica Pylance nei file Python aggiornati.
 - 2026-12-07: completata la verifica di qualità geografica della Fase 6. `pipeline check` ora controlla 14 punti insulari con regione attesa, una cella costiera parziale (Orbetello), la classe d'acqua nella laguna veneta e cinque campioni montani con quota minima; il controllo segnala con errore una regressione. È una rete sentinella rappresentativa, non una certificazione di ogni costa o isolotto. La scelta cartografica è di non aggiungere una seconda costa vettoriale 1:10m alla griglia da 5 km. Tutti i 51 test Python, i 5 test JavaScript e `pipeline check` passano; Pylance non segnala diagnostiche nei file Python aggiornati.
+- 2026-12-07: avviata la Fase 7 con una migrazione incrementale: la griglia esagonale passa a un renderer Canvas 2D in `web/hex-canvas.js`, lasciando MapLibre per le regioni. Il Canvas mostra le lenti, i layer Natural Earth, confini delle celle e selezione; include pan/zoom con mouse e tastiera, tooltip e aggiornamento del pannello. Sono aggiunti culling geometrico e ridisegno solo su resize, interazione o cambio di stato; la vista esagonale resta disponibile anche se MapLibre/CDN non è caricato. Test mirati verificano proiezione, colori e selezione; l'intera suite Python e la pipeline `check` passano. La vista non è ancora stata verificata visivamente in un browser reale; URL condivisibile, ricerca, layout mobile e profilazione restano aperti.

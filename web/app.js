@@ -1,3 +1,5 @@
+import { HexCanvasMap } from "./hex-canvas.js";
+
 (() => {
   const regionalColors = ["#eff6e8", "#cfe5b4", "#91c47b", "#4d9b66", "#176b4d"];
   const coverColors = {
@@ -41,6 +43,9 @@
   const selectedPanel = document.getElementById("selected");
   const sourceNote = document.getElementById("source-note");
   const transportAttribution = document.getElementById("transport-attribution");
+  const mapElement = document.getElementById("map");
+  const hexCanvas = document.getElementById("hex-canvas");
+  const mapTooltip = document.getElementById("map-tooltip");
   const regionalMetrics = {
     popolazione: {
       label: "Popolazione totale",
@@ -68,6 +73,7 @@
   let selectedCellIndex = null;
   let selectedHexFeature = null;
   let map;
+  let canvasMap;
 
   function setStatus(message, isError = false) {
     status.textContent = message;
@@ -476,20 +482,27 @@
     showRegion(feature, coordinates);
   }
 
-  function selectHex(feature, coordinates) {
-    const nextIndex = feature.properties.cell_index;
-    if (selectedCellIndex !== null && selectedCellIndex !== nextIndex) {
-      map.setFeatureState(
-        { source: "hexes", id: selectedCellIndex },
-        { selected: false },
-      );
-    }
-    selectedCellIndex = nextIndex;
+  function selectHex(feature) {
+    selectedCellIndex = feature.properties.cell_index;
     selectedHexFeature = feature;
-    map.setFeatureState({ source: "hexes", id: selectedCellIndex }, {
-      selected: true,
-    });
-    showHex(feature, coordinates);
+    updateCanvasOptions();
+    showHex(feature);
+  }
+
+  function showHexTooltip(feature, x, y) {
+    if (!feature || activeView !== "hex") {
+      mapTooltip.hidden = true;
+      return;
+    }
+    const metric = currentHexMetric();
+    mapTooltip.textContent =
+      `Esagono ${feature.properties.cell_index} · ${feature.properties.region_name}: ` +
+      `${metric.name} ${formatHexValue(metric, feature.properties[metric.id])}`;
+    mapTooltip.style.left =
+      `${Math.max(12, Math.min(x + 14, hexCanvas.clientWidth - 250))}px`;
+    mapTooltip.style.top =
+      `${Math.max(12, Math.min(y + 14, hexCanvas.clientHeight - 70))}px`;
+    mapTooltip.hidden = false;
   }
 
   function updateSourceNote() {
@@ -538,8 +551,8 @@
   }
 
   function updateLens() {
-    if (!map) return;
     if (activeView === "regions") {
+      if (!map) return;
       map.setPaintProperty(
         "regions-fill",
         "fill-color",
@@ -548,8 +561,7 @@
       renderRegions();
       if (selectedRegionFeature) showRegion(selectedRegionFeature);
     } else {
-      const metric = currentHexMetric();
-      map.setPaintProperty("hex-fill", "fill-color", hexColorExpression(metric));
+      updateCanvasOptions();
       if (selectedHexFeature) showHex(selectedHexFeature);
     }
     renderLegend();
@@ -561,40 +573,14 @@
     );
   }
 
-  function hexColorExpression(metric) {
-    if (metric.kind === "cover") {
-      const expression = ["match", ["get", "cover"]];
-      metric.categories.forEach((category) => {
-        expression.push(category.id, coverColors[category.id] ?? noDataColor);
-      });
-      expression.push(noDataColor);
-      return expression;
-    }
-    if (metric.kind === "water") {
-      return [
-        "match",
-        ["get", "water"],
-        0,
-        waterColors[0],
-        1,
-        waterColors[1],
-        noDataColor,
-      ];
-    }
-    const [minimum, maximum] = metric.domain;
-    if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || maximum <= minimum) {
-      return metric.ramp[Math.floor(metric.ramp.length / 2)];
-    }
-    const stops = metric.ramp.flatMap((color, index) => [
-      minimum + ((maximum - minimum) * index) / (metric.ramp.length - 1),
-      color,
-    ]);
-    return [
-      "case",
-      ["==", ["get", metric.id], null],
-      noDataColor,
-      ["interpolate", ["linear"], ["get", metric.id], ...stops],
-    ];
+  function updateCanvasOptions() {
+    if (!canvasMap || activeView !== "hex") return;
+    canvasMap.setOptions({
+      metric: currentHexMetric(),
+      selectedIndex: selectedCellIndex,
+      hydroVisible: hydroToggle.checked,
+      transportVisible: transportToggle.checked,
+    });
   }
 
   function applyView() {
@@ -607,28 +593,21 @@
           { selected: false },
         );
       }
-      if (selectedCellIndex !== null) {
-        map.setFeatureState(
-          { source: "hexes", id: selectedCellIndex },
-          { selected: false },
-        );
-      }
       selectedRegionCode = null;
       selectedRegionFeature = null;
       selectedCellIndex = null;
       selectedHexFeature = null;
+      mapTooltip.hidden = true;
       activeView = nextView;
       showNoSelection();
     }
     populateMetricSelect(activeView === "hex" ? "cover" : "popolazione");
     const isHex = activeView === "hex";
-    map.setLayoutProperty("hex-fill", "visibility", isHex ? "visible" : "none");
-    map.setLayoutProperty("hex-outline", "visibility", isHex ? "visible" : "none");
-    map.setLayoutProperty(
-      "regions-fill",
-      "visibility",
-      isHex ? "none" : "visible",
-    );
+    mapElement.hidden = isHex;
+    hexCanvas.hidden = !isHex;
+    if (isHex) canvasMap.resize();
+    else map.resize();
+    map.setLayoutProperty("regions-fill", "visibility", isHex ? "none" : "visible");
     regionList.hidden = isHex;
     listHeading.hidden = isHex;
     renderRegions();
@@ -636,19 +615,22 @@
   }
 
   function applyHydroVisibility() {
-    if (!map || !map.getLayer("hydro-lakes-fill")) return;
-    const visibility = hydroToggle.checked ? "visible" : "none";
-    map.setLayoutProperty("hydro-lakes-fill", "visibility", visibility);
-    map.setLayoutProperty("hydro-rivers-line", "visibility", visibility);
+    if (map?.getLayer("hydro-lakes-fill")) {
+      const visibility = hydroToggle.checked ? "visible" : "none";
+      map.setLayoutProperty("hydro-lakes-fill", "visibility", visibility);
+      map.setLayoutProperty("hydro-rivers-line", "visibility", visibility);
+    }
+    updateCanvasOptions();
   }
 
   function applyTransportVisibility() {
-    if (!map || !map.getLayer("transport-roads-line")) return;
-    const visibility = transportToggle.checked ? "visible" : "none";
-    map.setLayoutProperty("transport-roads-line", "visibility", visibility);
-    map.setLayoutProperty("transport-rail-line", "visibility", visibility);
-    transportAttribution.hidden = !transportToggle.checked;
-    if (transportToggle.checked) {
+    if (map?.getLayer("transport-roads-line")) {
+      const visibility = transportToggle.checked ? "visible" : "none";
+      map.setLayoutProperty("transport-roads-line", "visibility", visibility);
+      map.setLayoutProperty("transport-rail-line", "visibility", visibility);
+    }
+    transportAttribution.hidden = !transportToggle.checked || !transportCollection;
+    if (transportToggle.checked && transportCollection) {
       const sourceDates = transportCollection.source_files.map((source) => {
         const date = extractionDateFormat.format(new Date(source.retrieved));
         const kind = source.source_id === "natural_earth_roads_10m"
@@ -660,14 +642,10 @@
         `${transportCollection.attribution} Acquisizione archivi: ` +
         `${sourceDates.join("; ")}. Layer generalizzato, non esaustivo.`;
     }
+    updateCanvasOptions();
   }
 
   async function start() {
-    if (!window.maplibregl) {
-      throw new Error(
-        "MapLibre non è stato caricato. Controlla la connessione e ricarica la pagina.",
-      );
-    }
     [
       regionalGeojson,
       hexCollection,
@@ -693,6 +671,27 @@
     validateTransportCollection();
     enrichHexCollection();
     populateMetricSelect("cover");
+    canvasMap = new HexCanvasMap(hexCanvas, {
+      onSelect: (feature) => selectHex(feature),
+      onHover: showHexTooltip,
+    });
+    canvasMap.setData({
+      hexes: hexCollection,
+      hydro: hydroCollection,
+      transport: transportCollection,
+    });
+    applyTransportVisibility();
+    hexCanvas.hidden = false;
+    canvasMap.resize();
+    updateLens();
+    if (!window.maplibregl) {
+      mapElement.hidden = true;
+      setStatus(
+        "Griglia Canvas disponibile; la vista Regioni ISTAT richiede MapLibre.",
+        true,
+      );
+      return;
+    }
 
     map = new maplibregl.Map({
       container: "map",
@@ -710,13 +709,6 @@
         type: "geojson",
         data: regionalGeojson,
         promoteId: "codice_regione",
-      });
-      map.addSource("hexes", {
-        type: "geojson",
-        data: {
-          type: hexCollection.type,
-          features: hexCollection.features,
-        },
       });
       map.addSource("hydro", {
         type: "geojson",
@@ -740,35 +732,6 @@
             "#13212c",
             "#62727c",
           ],
-        },
-      });
-      map.addLayer({
-        id: "hex-fill",
-        type: "fill",
-        source: "hexes",
-        paint: {
-          "fill-color": hexColorExpression(currentHexMetric()),
-          "fill-opacity": 0.9,
-        },
-      });
-      map.addLayer({
-        id: "hex-outline",
-        type: "line",
-        source: "hexes",
-        paint: {
-          "line-color": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            "#14232b",
-            "#ffffff",
-          ],
-          "line-width": [
-            "case",
-            ["boolean", ["feature-state", "selected"], false],
-            2,
-            0.45,
-          ],
-          "line-opacity": 0.88,
         },
       });
       map.addLayer({
@@ -829,6 +792,7 @@
         },
       });
       applyTransportVisibility();
+      viewSelect.querySelector('option[value="regions"]').disabled = false;
       map.fitBounds([[6.2, 35.3], [19.1, 47.4]], {
         padding: 22,
         duration: 0,
@@ -842,16 +806,6 @@
       map.on("click", "regions-fill", (event) => {
         const feature = event.features?.[0];
         if (feature) selectRegion(feature, event.lngLat);
-      });
-      map.on("mousemove", "hex-fill", () => {
-        map.getCanvas().style.cursor = "pointer";
-      });
-      map.on("mouseleave", "hex-fill", () => {
-        map.getCanvas().style.cursor = "";
-      });
-      map.on("click", "hex-fill", (event) => {
-        const feature = event.features?.[0];
-        if (feature) selectHex(feature, event.lngLat);
       });
       applyView();
     });

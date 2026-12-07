@@ -215,13 +215,49 @@ footer p {
 }
 
 .map-area,
-#map {
+#map,
+#hex-canvas {
   min-height: 100vh;
   width: 100%;
 }
 
 .map-area {
   position: relative;
+}
+
+#map,
+#hex-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+#hex-canvas {
+  display: block;
+  height: 100%;
+  cursor: grab;
+  outline-offset: -4px;
+  touch-action: none;
+}
+
+#map[hidden],
+#hex-canvas[hidden],
+.map-tooltip[hidden] {
+  display: none;
+}
+
+.map-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: min(250px, calc(100% - 24px));
+  padding: 8px 10px;
+  border: 1px solid #d5dfe5;
+  border-radius: 7px;
+  background: #f8fafbf2;
+  box-shadow: 0 3px 12px #13202b24;
+  color: #25313b;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  pointer-events: none;
 }
 
 .status {

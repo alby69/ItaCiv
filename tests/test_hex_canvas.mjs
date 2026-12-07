@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  colorForValue,
+  HexCanvasMap,
+  pointInPolygon,
+  projectMercator,
+} from "../web/hex-canvas.js";
+
+test("Mercator projection maps the equator and central meridian to the world center", () => {
+  assert.deepEqual(projectMercator([0, 0]), [0.5, 0.5]);
+});
+
+test("point-in-polygon distinguishes points inside and outside a ring", () => {
+  const ring = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]];
+  assert.equal(pointInPolygon([0.5, 0.5], ring), true);
+  assert.equal(pointInPolygon([1.5, 0.5], ring), false);
+});
+
+test("continuous and categorical lens values receive stable Canvas colors", () => {
+  assert.equal(colorForValue({ kind: "cover" }, 80), "#3488c5");
+  assert.equal(colorForValue({ kind: "water" }, 1), "#4c91c5");
+  assert.equal(
+    colorForValue({ kind: "continuous", domain: [0, 10], ramp: ["#000000", "#ffffff"] }, 5),
+    "rgb(128,128,128)",
+  );
+  assert.equal(
+    colorForValue({ kind: "continuous", domain: [0, 10], ramp: ["#000000", "#ffffff"] }, null),
+    "#aeb7bd",
+  );
+});
+
+test("Canvas hex selection uses the same projected geometry as rendering", () => {
+  const originalWindow = globalThis.window;
+  const originalResizeObserver = globalThis.ResizeObserver;
+  globalThis.window = { devicePixelRatio: 1 };
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
+  const listeners = new Map();
+  const context = {
+    setTransform() {},
+    clearRect() {},
+    fillRect() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    closePath() {},
+    fill() {},
+    stroke() {},
+    setLineDash() {},
+  };
+  const canvas = {
+    width: 0,
+    height: 0,
+    style: {},
+    getContext: () => context,
+    getBoundingClientRect: () => ({ left: 20, top: 30, width: 800, height: 600 }),
+    addEventListener: (name, callback) => listeners.set(name, callback),
+    setPointerCapture() {},
+  };
+  const feature = {
+    type: "Feature",
+    properties: { cell_index: 7, cover: 80 },
+    geometry: {
+      type: "Polygon",
+      coordinates: [[[11, 41], [13, 41], [13, 43], [11, 43], [11, 41]]],
+    },
+  };
+  let selected = null;
+  try {
+    const map = new HexCanvasMap(canvas, { onSelect: (value) => { selected = value; }, onHover() {} });
+    map.setData({
+      hexes: { features: [feature] },
+      hydro: { features: [] },
+      transport: { features: [] },
+    });
+    map.setOptions({
+      metric: { id: "cover", kind: "cover" },
+      selectedIndex: null,
+      hydroVisible: false,
+      transportVisible: false,
+    });
+    const [x, y] = map.screenPoint(projectMercator([12, 42]));
+    const pointer = { button: 0, pointerId: 1, clientX: 20 + x, clientY: 30 + y };
+    listeners.get("pointerdown")(pointer);
+    listeners.get("pointerup")(pointer);
+    assert.equal(selected, feature);
+    map.destroy();
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalResizeObserver === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = originalResizeObserver;
+  }
+});

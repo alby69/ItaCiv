@@ -20,7 +20,7 @@
         <label for="map-view">Vista</label>
         <select id="map-view">
           <option value="hex" selected>Griglia esagonale</option>
-          <option value="regions">Regioni ISTAT</option>
+          <option value="regions" disabled>Regioni ISTAT</option>
         </select>
 
         <label for="lens">Tema</label>
@@ -52,10 +52,13 @@
       </aside>
       <section class="map-area" aria-label="Mappa interattiva dell'Italia">
         <div id="map"></div>
+        <canvas id="hex-canvas" hidden tabindex="0" role="img"
+          aria-label="Mappa interattiva a esagoni. Usa rotella o più e meno per lo zoom, trascina per spostarti."></canvas>
+        <div id="map-tooltip" class="map-tooltip" role="status" hidden></div>
         <div id="status" class="status" role="status">Caricamento dei dati…</div>
       </section>
     </main>
     <script src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
-    <script src="./app.js"></script>
+    <script type="module" src="./app.js"></script>
   </body>
 </html>
