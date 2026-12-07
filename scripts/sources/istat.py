@@ -20,7 +20,7 @@ SOURCES_PATH = ROOT / "data/sources.json"
 MANIFEST_PATH = RAW_DIR / "manifest.json"
 ISTAT_LICENSE_NOTE = (
     "Da verificare per il singolo file; il sito ISTAT indica in via generale "
-    "CC BY 3.0 salvo diversa indicazione."
+    "CC BY 4.0 salvo diversa indicazione: https://www.istat.it/note-legali/"
 )
 
 
@@ -35,7 +35,7 @@ REMOTE_SOURCES = (
             "Stima della popolazione residente per comune, sesso e classi d'età "
             "al 1° gennaio 2026."
         ),
-        used_for=("validazione comunale", "futura lente population"),
+        used_for=("validazione comunale", "lente esagonale population"),
         vintage="2026-01-01",
         license=ISTAT_LICENSE_NOTE,
         publisher="ISTAT",

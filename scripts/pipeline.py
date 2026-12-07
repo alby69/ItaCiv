@@ -23,6 +23,13 @@ from scripts.build.world import (
     build_world,
     validate_world,
 )
+from scripts.build.population_lenses import (
+    DEFAULT_OUTPUT as DEFAULT_LENSES,
+    DEFAULT_REPORT as DEFAULT_LENSES_REPORT,
+    build_population_lenses,
+    read_municipal_totals,
+    validate_lenses,
+)
 from scripts.build_population_geojson import (
     DEFAULT_BOUNDARIES,
     DEFAULT_CSV,
@@ -42,6 +49,12 @@ from scripts.sources.istat import (
     fetch_sources,
 )
 from scripts.sources.natural_earth import NATURAL_EARTH_LAND
+from scripts.sources.istat_population_grid import (
+    DEFAULT_GRID as DEFAULT_POPULATION_GRID,
+    ISTAT_POPULATION_GRID,
+    fetch_population_grid,
+    validate_population_grid,
+)
 
 
 DEFAULT_REPORT = ROOT / "data/interim/population_validation_2026.json"
@@ -105,6 +118,11 @@ def command_list() -> None:
         f"- {REGIONAL_SOURCE['id']}: {regional_path.relative_to(ROOT)} "
         f"({'presente' if regional_path.is_file() else 'mancante'})"
     )
+    print(
+        f"- {ISTAT_POPULATION_GRID.id}: "
+        f"{DEFAULT_POPULATION_GRID.relative_to(ROOT)} "
+        f"({'presente' if DEFAULT_POPULATION_GRID.is_file() else 'da scaricare'})"
+    )
 
 
 def command_fetch(*, refresh: bool = False) -> None:
@@ -112,7 +130,40 @@ def command_fetch(*, refresh: bool = False) -> None:
         refresh=refresh,
         additional_sources=(NATURAL_EARTH_LAND,),
     )
+    grid_provenance = fetch_population_grid(refresh=refresh)
+    grid_summary = grid_provenance.pop("summary")
+    file_record = {
+        key: grid_provenance[key]
+        for key in ("file", "url", "retrieved", "sha256", "bytes")
+    }
+
+    manifest["files"].append(
+        {"source_id": ISTAT_POPULATION_GRID.id, **file_record}
+    )
+    atomic_write_json(MANIFEST_PATH, manifest)
+
+    catalog = json.loads((ROOT / "data/sources.json").read_text(encoding="utf-8"))
+    catalog["sources"].append(
+        {
+            "id": ISTAT_POPULATION_GRID.id,
+            "title": ISTAT_POPULATION_GRID.title,
+            "publisher": ISTAT_POPULATION_GRID.publisher,
+            "homepage": ISTAT_POPULATION_GRID.homepage,
+            "license": ISTAT_POPULATION_GRID.license,
+            "description": ISTAT_POPULATION_GRID.description,
+            "used_for": list(ISTAT_POPULATION_GRID.used_for),
+            "vintage": ISTAT_POPULATION_GRID.vintage,
+            "files": [file_record],
+        }
+    )
+    atomic_write_json(ROOT / "data/sources.json", catalog)
+
     print(f"Scaricati/verificati {len(manifest['files'])} file.")
+    print(
+        "Griglia ISTAT 2021: "
+        f"{grid_summary['records']:,} celle popolate, "
+        f"{grid_summary['population_2021']:,} residenti."
+    )
     print(f"Catalogo aggiornato: {ROOT / 'data/sources.json'}")
     print(f"Manifest locale: {MANIFEST_PATH}")
 
@@ -152,6 +203,30 @@ def command_world() -> None:
         )
 
 
+def command_lenses() -> None:
+    report = build_population_lenses()
+    print(f"Lenti esagonali generate: {DEFAULT_LENSES}")
+    print(
+        f"Popolazione 2026: {report['population_2026']:,}; "
+        f"65+: {report['age_65_plus_2026']:,}.".replace(",", ".")
+    )
+    assignment = report["grid_assignment"]
+    print(
+        "Pesi 2021: "
+        f"{assignment['assigned_grid_cells']:,} celle assegnate, "
+        f"{assignment['area_assigned_grid_cells']:,} assegnate al comune per "
+        "intersezione, "
+        f"{assignment['area_assigned_hex_cells']:,} all'esagono per intersezione; "
+        f"{assignment['unassigned_grid_cells']:,} celle non assegnate "
+        f"({assignment['unassigned_grid_population']:,} residenti 2021 nei pesi)."
+    )
+    print(
+        f"Fallback: {report['municipal_area_fallbacks']} comuni per area, "
+        f"{report['age_weight_fallbacks']} profili 65+ basati sui pesi totali."
+    )
+    print(f"Report: {DEFAULT_LENSES_REPORT}")
+
+
 def command_check() -> None:
     _check_manifest()
     if not DEFAULT_INTERIM.is_file():
@@ -161,10 +236,15 @@ def command_check() -> None:
         raise ValueError("GeoJSON regionale assente: eseguire prima `pipeline.py build`")
     if not DEFAULT_WORLD.is_file():
         raise ValueError("world.json assente: eseguire prima `pipeline.py world`")
+    if not DEFAULT_LENSES.is_file():
+        raise ValueError("lenses.json assente: eseguire prima `pipeline.py lenses`")
 
     collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
     world = json.loads(DEFAULT_WORLD.read_text(encoding="utf-8"))
+    lenses = json.loads(DEFAULT_LENSES.read_text(encoding="utf-8"))
     validate_world(world)
+    validate_population_grid(DEFAULT_POPULATION_GRID)
+    validate_lenses(lenses, world, sha256_file(DEFAULT_WORLD))
     features = collection.get("features", [])
     regional_data = load_population_csv(DEFAULT_CSV)
     expected_population = sum(row["total"][2] for row in regional_data.values())
@@ -175,8 +255,21 @@ def command_check() -> None:
         raise ValueError("GeoJSON regionale non riconciliato con il CSV ISTAT")
     if report.national_population != expected_population:
         raise ValueError("interim comunale non riconciliato con la popolazione regionale")
+    municipal_population, municipal_age_65_plus = read_municipal_totals(
+        DEFAULT_INTERIM
+    )
+    if (
+        sum(municipal_population.values()) != expected_population
+        or lenses["build"]["population_2026"] != expected_population
+        or lenses["build"]["age_65_plus_2026"]
+        != sum(municipal_age_65_plus.values())
+    ):
+        raise ValueError("lenses.json non riconciliato con i totali POSAS comunali")
     _print_report(report, include_crosswalk_count=False)
-    print("OK: manifest, interim, GeoJSON regionale e world.json verificati.")
+    print(
+        "OK: manifest, interim, GeoJSON regionale, world.json e lenti esagonali "
+        "verificati."
+    )
 
 
 def command_all(*, refresh: bool = False) -> None:
@@ -184,6 +277,7 @@ def command_all(*, refresh: bool = False) -> None:
     command_process()
     command_build()
     command_world()
+    command_lenses()
     command_check()
 
 
@@ -201,15 +295,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("list", help="elenca le fonti e lo stato della cache")
-    fetch_parser = subparsers.add_parser("fetch", help="scarica/verifica gli archivi ISTAT")
+    fetch_parser = subparsers.add_parser(
+        "fetch",
+        help="scarica/verifica gli archivi ISTAT e la griglia 2021",
+    )
     fetch_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     subparsers.add_parser("process", help="valida e normalizza i dati comunali")
     subparsers.add_parser("build", help="genera la mappa regionale esistente")
     subparsers.add_parser("world", help="genera e confronta la griglia esagonale")
+    subparsers.add_parser("lenses", help="genera le lenti di popolazione esagonali")
     subparsers.add_parser("check", help="verifica manifest e output della pipeline")
     all_parser = subparsers.add_parser(
         "all",
-        help="esegue fetch, process, build, world e check",
+        help="esegue fetch, process, build, world, lenses e check",
     )
     all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
@@ -228,6 +326,8 @@ def main() -> None:
             command_build()
         elif args.command == "world":
             command_world()
+        elif args.command == "lenses":
+            command_lenses()
         elif args.command == "check":
             command_check()
         elif args.command == "all":

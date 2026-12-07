@@ -85,10 +85,14 @@ L'assegnazione regionale serve per contorni, selezione e controlli. Non sostitui
 ```json
 {
   "version": 1,
-  "groups": [{"id": "people", "name": "Popolazione"}],
+  "world_sha256": "<sha256 del world.json usato>",
+  "grid": {"layout": "odd-r-pointy-top", "radius_km": 5.0, "cols": 123, "rows": 180,
+           "origin_m": {"easting": 0.0, "northing": 0.0}},
+  "groups": [{"id": "population", "name": "Popolazione"}],
+  "build": {"population_2026": 0, "age_65_plus_2026": 0},
   "lenses": [{
     "id": "population",
-    "group": "people",
+    "group": "population",
     "name": "Popolazione residente",
     "unit": "residenti",
     "format": "int",
@@ -110,8 +114,10 @@ L'assegnazione regionale serve per contorni, selezione e controlli. Non sostitui
 - `format` iniziale: `int`, `float`, `pct`, `eur`, `km2`, `years`; le percentuali sono frazioni 0–1. Ogni eventuale estensione va documentata.
 - `scale`: `linear` o `log`; `domain` è finito e coerente con la scala; `ramp` contiene colori CSS validi.
 - `sources` cita gli ID in `sources.json`; `spatial_method` descrive come il dato è stato trasformato/aggregato.
+- `world_sha256` e `grid` legano gli array alla specifica build di `world.json`; la pipeline rifiuta output riferiti a un mondo diverso. `build` conserva i totali sorgente per i controlli di riconciliazione.
 - Conteggi e somme devono conservare i totali della fonte. Per rapporti, aggregare numeratore e denominatore separatamente prima di calcolare il rapporto; non fare la media semplice di percentuali comunali.
 - L'uso di una stima raster o di una ripartizione comunale deve essere dichiarato: una cella più piccola non implica che la fonte originale avesse quella precisione.
+- Nella build iniziale, `population`, `density`, `age_65_plus` e `percent_over_64` usano totali POSAS comunali 2026 calibrati entro ciascun comune sui pesi spaziali della griglia censuaria ISTAT 2021 da 1 km². `density` divide per l'area terrestre italiana della cella; `percent_over_64` è `null` quando il conteggio della popolazione è zero. Conteggi e densità sono zero (non `null`) sulle celle italiane senza residenti stimati.
 
 ## 6. `sources.json` e manifest dei download
 
@@ -134,7 +140,9 @@ files[{file, url, retrieved, sha256, bytes}]
 - La priorità per distribuire la popolazione su esagoni è: dato ufficiale più fine (ad esempio sezioni di censimento) → griglia/raster di popolazione riutilizzabile e compatibile, calibrata sui totali ISTAT → in assenza di entrambi, metodo di fallback esplicito e dichiarato nell'interfaccia.
 - Il fallback non viene descritto come distribuzione reale; non si usa una ripartizione uniforme della popolazione su tutta la superficie comunale senza un caveat evidente.
 - Se il metodo produce conteggi frazionari, l'arrotondamento deve conservare il totale comunale (metodo dei resti maggiori o equivalente, con pareggio deterministico).
-- Le risorse ISTAT di popolazione su griglia da 1 km² e le sezioni censuarie attualmente verificate sono riferite al censimento 2021. Non rappresentano la stima POSAS 2026; il loro uso come pesi spaziali richiede calibrazione sui totali 2026 e un caveat esplicito sul diverso vintage. La griglia censuaria non contiene un codice comunale e i metadati ArcGIS consultati non dichiarano una licenza specifica; verificare entrambi i punti prima dell'uso come fonte pubblicabile.
+- Le risorse ISTAT di popolazione su griglia da 1 km² e le sezioni censuarie attualmente verificate sono riferite al censimento 2021. Non rappresentano la stima POSAS 2026: la griglia 2021 è usata solo come profilo spaziale, ricondotto ai comuni tramite overlay e calibrato ai totali POSAS 2026. I dati griglia non contengono un codice comunale; le celle sono attribuite ai comuni tramite il centro e, se cade fuori dai confini, tramite la massima intersezione areale. Per portare i pesi agli esagoni si usa il centro della cella; nelle assegnazioni di confine o in celle il cui centro ricade su acqua, si sceglie l'esagono terrestre con la maggiore intersezione con la porzione comunale della cella. I totali comunali senza pesi 2021 utilizzabili ricadono su pesi proporzionali all'area terrestre comunale negli esagoni; per il 65+ senza profilo specifico si riusano i pesi totali. Le allocazioni sono intere, deterministiche e il conteggio 65+ è limitato dalla popolazione di ogni esagono.
+- Il campo `Y_GE65` è trattato come peso spaziale indipendente e non come conteggio da sommare o partizione esatta di `TOT_P_2021`: sono state osservate celle in cui i due campi non si riconciliano. Il processo registra anche celle della griglia non attribuibili ai confini 2026; i loro conteggi 2021 non entrano nei pesi, mentre la calibrazione mantiene invariati i totali POSAS 2026.
+- I metadati ArcGIS consultati non dichiarano una licenza specifica per il layer. Il catalogo cita la nota legale generale ISTAT (CC BY 4.0 salvo diversa indicazione); verificare che questa base si applichi al layer prima della redistribuzione pubblica.
 
 ## 8. Criteri automatici di accettazione
 
@@ -148,4 +156,4 @@ La futura pipeline `check` deve almeno verificare:
 6. La stessa versione di input genera lo stesso contenuto statistico e geometrico; i timestamp dei manifest sono metadati e non devono rendere casuali i JSON della mappa.
 7. Baseline di dimensione proposta per la prima griglia: `world.json` + lenti ≤ 10 MB non compressi; Fase 4 misura anche gzip e caricamento reale, e può rivedere il target motivandolo.
 
-La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. I dati ISTAT 2021 non sono stati usati per distribuire la popolazione: la scelta metodologica resta aperta per la Fase 5.
+La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. La Fase 5 genera `web/data/lenses.json` usando la griglia ISTAT 2021 esclusivamente come profilo spaziale calibrato ai totali POSAS 2026; il report locale registra le celle non assegnate e i fallback. `world.json` e `lenses.json` occupano insieme circa 1,67 MB non compressi, entro il budget iniziale di 10 MB.

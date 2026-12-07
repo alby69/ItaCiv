@@ -39,16 +39,23 @@ python scripts/pipeline.py fetch
 python scripts/pipeline.py process
 python scripts/pipeline.py build
 python scripts/pipeline.py world
+python scripts/pipeline.py lenses
 python scripts/pipeline.py check
 python scripts/pipeline.py all
 python scripts/pipeline.py serve
 ```
 
-`fetch` scarica e verifica gli archivi ISTAT e Natural Earth in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json`; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
+`fetch` scarica e verifica gli archivi ISTAT, la griglia di popolazione ISTAT 2021 e Natural Earth in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json`; `lenses` genera le prime lenti esagonali; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
 
-La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La Fase 4 ha confrontato anche 7,5 e 10 km: il mondo generato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa circa 384 kB non compresso. La geometria combina l'area comunale ISTAT con terra/acqua di contesto da Natural Earth 1:10m. Questa griglia è una base geografica: non contiene ancora valori di popolazione per esagono.
+La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La Fase 4 ha confrontato anche 7,5 e 10 km: il mondo generato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa circa 384 kB non compresso. La geometria combina l'area comunale ISTAT con terra/acqua di contesto da Natural Earth 1:10m.
 
-ISTAT rende disponibile un servizio interrogabile della griglia di popolazione da 1 km² e sezioni censuarie con dati del censimento 2021; non sono osservazioni della popolazione stimata 2026. La griglia non contiene codici comunali, quindi richiede un overlay geometrico per ricavare pesi comunali. Inoltre i metadati del servizio non dichiarano una licenza specifica: verificarne i termini prima di redistribuire dati derivati. Nessun dato comunale è attualmente ripartito sugli esagoni.
+## Prime lenti esagonali
+
+`web/data/lenses.json` contiene popolazione, densità, residenti di 65 anni e oltre e relativa quota. I totali comunali POSAS al 1° gennaio 2026 sono la fonte autorevole dei conteggi. La griglia censuaria ISTAT 2021 da 1 km² fornisce soltanto pesi spaziali: i conteggi sono calibrati separatamente entro ciascun comune, con arrotondamento intero deterministico. La lente 65+ usa i totali POSAS per età e il profilo 65+ 2021 solo come distribuzione; l'allocazione è limitata dalla popolazione di ogni esagono. La densità usa la superficie terrestre italiana, non l'area intera dell'esagono.
+
+È una stima della distribuzione 2026, non una rilevazione 2026 per cella. In questa build, 171.281 delle 171.298 celle 2021 con pesi positivi sono state attribuite ai comuni 2026; 17 celle (504 residenti nei dati 2021) non sono entrate nei pesi. I totali POSAS restano conservati. Diciannove comuni hanno usato un fallback areale per i pesi totali e 21 hanno riusato il profilo totale per la classe 65+ quando mancavano pesi specifici. Il metodo completo e i limiti sono descritti in [docs/DATA_CONTRACTS.md](docs/DATA_CONTRACTS.md) e nel report locale `data/interim/population_lenses_report.json`.
+
+Il servizio ArcGIS ISTAT consultato non dichiara una licenza specifica per il layer. Il catalogo riporta la nota legale generale ISTAT (CC BY 4.0 salvo diversa indicazione); occorre verificare che si applichi a questa risorsa prima di redistribuire dati derivati.
 
 ## Fonti
 

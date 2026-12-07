@@ -6,11 +6,11 @@
       "title": "Popolazione residente comunale per età e sesso, stima 2026",
       "publisher": "ISTAT",
       "homepage": "https://demo.istat.it/app/?i=POS&l=it",
-      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 4.0 salvo diversa indicazione: https://www.istat.it/note-legali/",
       "description": "Stima della popolazione residente per comune, sesso e classi d'età al 1° gennaio 2026.",
       "used_for": [
         "validazione comunale",
-        "futura lente population"
+        "lente esagonale population"
       ],
       "vintage": "2026-01-01",
       "files": [
@@ -28,7 +28,7 @@
       "title": "Confini amministrativi comunali generalizzati",
       "publisher": "ISTAT",
       "homepage": "https://www.istat.it/statistiche-per-temi/focus/informazioni-territoriali-e-cartografiche/",
-      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 4.0 salvo diversa indicazione: https://www.istat.it/note-legali/",
       "description": "Confini comunali ISTAT riferiti al 1° gennaio 2026.",
       "used_for": [
         "allineamento codici",
@@ -50,7 +50,7 @@
       "title": "Raccordo codici statistici comunali della Sardegna",
       "publisher": "ISTAT",
       "homepage": "https://www.istat.it/classificazione/codici-dei-comuni-delle-province-e-delle-regioni/",
-      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 4.0 salvo diversa indicazione: https://www.istat.it/note-legali/",
       "description": "Raccordo ufficiale tra i codici comunali sardi precedenti e quelli validi dal 1° gennaio 2026.",
       "used_for": [
         "ricodifica codici POSAS"
@@ -92,7 +92,7 @@
       "title": "Popolazione residente regionale per età e sesso, stima 2026",
       "publisher": "ISTAT",
       "homepage": "https://demo.istat.it/app/?i=POS&l=it",
-      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 3.0 salvo diversa indicazione.",
+      "license": "Da verificare per il singolo file; il sito ISTAT indica in via generale CC BY 4.0 salvo diversa indicazione: https://www.istat.it/note-legali/",
       "description": "Serie regionale POSAS al 1° gennaio 2026, mantenuta come riferimento indipendente per i controlli di riconciliazione.",
       "used_for": [
         "controllo dei totali comunali",
@@ -108,6 +108,27 @@
           "retrieved": null,
           "sha256": "3ae6a2078f7eac3373a2341c420911d29afde1469225832b0843a0e3cbc6c512",
           "bytes": 77164
+        }
+      ]
+    },
+    {
+      "id": "istat_population_grid_2021",
+      "title": "Popolazione legale 2021 su griglia regolare da 1 km²",
+      "publisher": "ISTAT",
+      "homepage": "https://www.istat.it/notizia/statistiche-sulla-popolazione-per-griglia-regolare/",
+      "license": "Il layer non dichiara una licenza specifica; le note legali generali ISTAT indicano CC BY 4.0 salvo diversa indicazione. Verificare l'applicabilità al layer prima della redistribuzione: https://www.istat.it/note-legali/",
+      "description": "Censimento permanente 2021 su griglia regolare. La popolazione totale e i residenti di 65 anni e oltre sono usati esclusivamente come pesi spaziali, non come conteggi 2026.",
+      "used_for": [
+        "pesi spaziali calibrati per le lenti esagonali 2026"
+      ],
+      "vintage": "2021",
+      "files": [
+        {
+          "file": "data/raw/istat_population_grid_2021.jsonl.gz",
+          "url": "https://geoportale.istat.it/server/rest/services/Griglia/GrigliaCensPop2021_1kmq_Ind/MapServer/3/query",
+          "retrieved": "2026-12-07T11:28:08Z",
+          "sha256": "495f0d7da6ba32c27666095534b1e2307350027b0ccd3627eaa179e041fb986f",
+          "bytes": 1098794
         }
       ]
     }
