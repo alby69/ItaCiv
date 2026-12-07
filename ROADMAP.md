@@ -97,9 +97,11 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 
 ### Fase 6 — Terreno e contesto cartografico
 
-- [ ] Valutare fonti e licenze per elevazione (es. Copernicus DEM), copertura del suolo (es. Copernicus/CLC), coste, laghi, fiumi e confini.
-- [ ] Aggiungere prima elevazione e copertura del suolo: sono la base visiva della mappa, non indicatori socioeconomici.
-- [ ] Definire regole pubbliche per acqua, rilievo, uso del suolo e risoluzione; mantenere tabelle di codifica nel JSON e nei contratti.
+- [x] Valutare la fonte di elevazione e i relativi termini: Copernicus DEM GLO-90, release 2021; il DSM include possibili contributi di edifici e vegetazione.
+- [x] Integrare l'elevazione in `world.json`: mediana dei campioni terrestri dei sette punti standard; se nessuno cade su terra, usare il punto rappresentativo dell'intersezione italiana con l'esagono.
+- [ ] Valutare e integrare una fonte di copertura del suolo (ESA WorldCover o Copernicus/CLC); per ora `cover` resta sconosciuta.
+- [x] Documentare unità, vintage, metodo di campionamento e limiti del DSM nel contratto; il report di build conta i fallback e la copertura.
+- [ ] Completare le regole per coste, laghi, fiumi e uso del suolo; mantenere le tabelle di codifica nel JSON e nei contratti.
 - [ ] Valutare strade e ferrovie da fonti riutilizzabili (es. OSM); aggiungerle come layer opzionali con data di estrazione e attribuzione richiesta.
 - [ ] Controllare che le semplificazioni non cancellino isole, coste strette, lagune e aree montane.
 
@@ -143,7 +145,7 @@ Aggiungere una fonte e una funzionalità per volta; ogni voce necessita di test,
 
 ## Prossimo passo concreto
 
-Le Fasi 1–5 sono completate. Il prossimo passo è la Fase 6: valutare fonti, licenze e risoluzioni per elevazione e copertura del suolo prima di aggiungere nuovi layer. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
+Le Fasi 1–5 sono completate; la Fase 6 è in corso. L'elevazione Copernicus GLO-90 è ora integrata e verificata in `world.json`. Il prossimo passo della Fase 6 è scegliere e integrare la copertura del suolo, poi completare la verifica dei layer costieri e idrografici. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
 
 ## Registro di avanzamento
 
@@ -161,3 +163,4 @@ Le Fasi 1–5 sono completate. Il prossimo passo è la Fase 6: valutare fonti, l
 - 2026-12-07: completata la Fase 3: cache e manifest SHA-256, catalogo fonti, interim JSONL gzip deterministico, comandi CLI e controlli di build. `pipeline.py all` è passato sugli archivi locali (4 fonti/file, 7.896 comuni, 805.392 record, 377 codici raccordati; totale 58.942.828); GeoJSON regionale e interim sono stati rigenerati e verificati. Tutti i 10 test Python passano. L'aggregazione esagonale resta rinviata.
 - 2026-12-07: completata la Fase 4: griglia odd-r in Python e JavaScript con fixture comuni; benchmark su raggi 5, 7,5 e 10 km; confini ISTAT da EPSG:32632 a EPSG:3035, area italiana per cella e classificazione di contesto con Natural Earth 5.1.1. Selezionato raggio iniziale 5 km (123 × 180 celle, 5.221 italiane, world.json 383.784 byte non compresso / 11.028 gzip); area sulle celle 301.438,295 km², con scarto 0,0012 km² dalla geometria di origine. 317 celle hanno usato il fallback areale senza campioni di regione e due il fallback al codice comunale per discrepanze fra layer. Quattro geometrie sorgente corrette con `make_valid`. Il rebuild è risultato deterministico. Nessun dato di popolazione è stato distribuito.
 - 2026-12-07: completata e verificata la Fase 5 con `pipeline.py all`: 6 file sorgente verificati, 7.896 comuni, 805.392 record POSAS, quattro lenti, totali esatti di 58.942.828 residenti e 14.820.500 residenti 65+. Il download della griglia è ripetibile e validato per 171.298 record e i totali ISTAT; corretti anche i casi costieri in cui il centro di una cella censuaria ricade su acqua. Aggiunti test per parser, lettura cache, allocazioni e contratto: 29 test passano; Pylance senza diagnostiche nei file modificati. `world.json` e `lenses.json` pesano circa 1,67 MB complessivi. Restano da verificare i termini di riuso del layer specifico prima di redistribuire pubblicamente i dati derivati.
+- 2026-12-07: integrato Copernicus DEM GLO-90 (DSM, release 2021) in `world.json`, con cache e manifest dei 136 tile della copertura geografica selezionata. Per ogni esagono italiano è stata generata una quota mediana in metri; 317 celle costiere o insulari senza campioni standard usano un punto rappresentativo terrestre. L'intera pipeline `python -m scripts.pipeline all` passa, tutte le 5.221 celle italiane hanno quota, i totali delle lenti restano invariati e 32 test Python passano. Aggiunti `rasterio`, test per tile/NoData, provenienza e metodologia nei contratti e README. La copertura del suolo e i layer idrografici restano da completare.

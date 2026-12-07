@@ -10,7 +10,7 @@ Il CSV include una nota finale sulla validazione dello stato civile; questa vari
 
 ### Generare i dati
 
-Richiede Python 3.10+ e le dipendenze in `requirements.txt` (`pyshp`, `pyproj`, `shapely`):
+Richiede Python 3.10+ e le dipendenze in `requirements.txt` (`pyshp`, `pyproj`, `shapely`, `rasterio`):
 
 ```bash
 python -m pip install -r requirements.txt
@@ -34,20 +34,20 @@ Aprire quindi <http://localhost:8000>. La mappa usa MapLibre GL JS e una basemap
 Richiede Python 3.10+ e le dipendenze in `requirements.txt`. I comandi disponibili sono:
 
 ```bash
-python scripts/pipeline.py list
-python scripts/pipeline.py fetch
-python scripts/pipeline.py process
-python scripts/pipeline.py build
-python scripts/pipeline.py world
-python scripts/pipeline.py lenses
-python scripts/pipeline.py check
-python scripts/pipeline.py all
-python scripts/pipeline.py serve
+python -m scripts.pipeline list
+python -m scripts.pipeline fetch
+python -m scripts.pipeline process
+python -m scripts.pipeline build
+python -m scripts.pipeline world
+python -m scripts.pipeline lenses
+python -m scripts.pipeline check
+python -m scripts.pipeline all
+python -m scripts.pipeline serve
 ```
 
-`fetch` scarica e verifica gli archivi ISTAT, la griglia di popolazione ISTAT 2021 e Natural Earth in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json`; `lenses` genera le prime lenti esagonali; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
+`fetch` scarica e verifica gli archivi ISTAT, la griglia di popolazione ISTAT 2021, Natural Earth e i tile Copernicus DEM GLO-90 in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json` con la quota GLO-90; `lenses` genera le prime lenti esagonali; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
 
-La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La Fase 4 ha confrontato anche 7,5 e 10 km: il mondo generato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa circa 384 kB non compresso. La geometria combina l'area comunale ISTAT con terra/acqua di contesto da Natural Earth 1:10m.
+La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La build confronta anche 7,5 e 10 km: il mondo selezionato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa 377.680 byte non compressi. `world.json` include la quota in metri del DSM Copernicus GLO-90 (release 2021), campionata in tutte le celle italiane; 317 celle costiere o insulari senza campioni standard usano un punto rappresentativo terrestre. Il DSM può includere l'altezza di edifici e vegetazione. La geometria combina i confini comunali ISTAT, la classificazione terra/acqua di contesto da Natural Earth 1:10m e i dati di elevazione Copernicus; la copertura del suolo non è ancora integrata.
 
 ## Prime lenti esagonali
 
@@ -66,6 +66,7 @@ Il servizio ArcGIS ISTAT consultato non dichiara una licenza specifica per il la
 - [ISTAT — Servizio dati della griglia censuaria 2021](https://geoportale.istat.it/server/rest/services/Griglia/GrigliaCensPop2021_1kmq_Ind/MapServer)
 - [ISTAT — Basi territoriali e variabili censuarie](https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/)
 - [Natural Earth — Poligoni terrestri 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) (pubblico dominio; usato solo per il contesto terra/acqua)
+- [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/) (DSM, release 2021; consultare i termini ufficiali di accesso e riuso)
 
 Verificare le condizioni di licenza/riutilizzo indicate dai rispettivi produttori prima di redistribuire i dati. Consultare [ROADMAP.md](ROADMAP.md) per stato, limiti e prossimi passi.
 

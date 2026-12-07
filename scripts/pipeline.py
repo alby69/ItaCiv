@@ -49,6 +49,11 @@ from scripts.sources.istat import (
     fetch_sources,
 )
 from scripts.sources.natural_earth import NATURAL_EARTH_LAND
+from scripts.sources.copernicus_dem import (
+    COPERNICUS_DEM_GLO90,
+    DEFAULT_TILE_DIR as DEFAULT_DEM_TILE_DIR,
+    fetch_copernicus_dem,
+)
 from scripts.sources.istat_population_grid import (
     DEFAULT_GRID as DEFAULT_POPULATION_GRID,
     ISTAT_POPULATION_GRID,
@@ -123,6 +128,12 @@ def command_list() -> None:
         f"{DEFAULT_POPULATION_GRID.relative_to(ROOT)} "
         f"({'presente' if DEFAULT_POPULATION_GRID.is_file() else 'da scaricare'})"
     )
+    dem_tiles = (
+        len(list(DEFAULT_DEM_TILE_DIR.glob("*.tif")))
+        if DEFAULT_DEM_TILE_DIR.is_dir()
+        else 0
+    )
+    print(f"- {COPERNICUS_DEM_GLO90.id}: {dem_tiles} tile in cache locale")
 
 
 def command_fetch(*, refresh: bool = False) -> None:
@@ -140,8 +151,6 @@ def command_fetch(*, refresh: bool = False) -> None:
     manifest["files"].append(
         {"source_id": ISTAT_POPULATION_GRID.id, **file_record}
     )
-    atomic_write_json(MANIFEST_PATH, manifest)
-
     catalog = json.loads((ROOT / "data/sources.json").read_text(encoding="utf-8"))
     catalog["sources"].append(
         {
@@ -156,9 +165,35 @@ def command_fetch(*, refresh: bool = False) -> None:
             "files": [file_record],
         }
     )
+
+    dem_provenance = fetch_copernicus_dem(refresh=refresh)
+    dem_file_records = dem_provenance["files"]
+    manifest["files"].extend(
+        {
+            "source_id": COPERNICUS_DEM_GLO90.id,
+            **dem_record,
+        }
+        for dem_record in dem_file_records
+    )
+    catalog["sources"].append(
+        {
+            "id": COPERNICUS_DEM_GLO90.id,
+            "title": COPERNICUS_DEM_GLO90.title,
+            "publisher": COPERNICUS_DEM_GLO90.publisher,
+            "homepage": COPERNICUS_DEM_GLO90.homepage,
+            "license": COPERNICUS_DEM_GLO90.license,
+            "description": COPERNICUS_DEM_GLO90.description,
+            "used_for": list(COPERNICUS_DEM_GLO90.used_for),
+            "vintage": COPERNICUS_DEM_GLO90.vintage,
+            "files": dem_file_records,
+        }
+    )
+
+    atomic_write_json(MANIFEST_PATH, manifest)
     atomic_write_json(ROOT / "data/sources.json", catalog)
 
     print(f"Scaricati/verificati {len(manifest['files'])} file.")
+    print(f"Copernicus DEM GLO-90: {dem_provenance['tiles']} tile verificati.")
     print(
         "Griglia ISTAT 2021: "
         f"{grid_summary['records']:,} celle popolate, "
@@ -201,6 +236,18 @@ def command_world() -> None:
             f"{resolution['italian_cells']:,} celle italiane, "
             f"{resolution['json_bytes']:,} byte JSON."
         )
+    selected = next(
+        resolution
+        for resolution in report["resolutions"]
+        if resolution["radius_km"] == report["selected_radius_km"]
+    )
+    print(
+        "Elevazione GLO-90: "
+        f"{selected['elevation_sampled_cells']:,}/"
+        f"{selected['italian_cells']:,} celle italiane; "
+        f"{selected['elevation_fallback_cells']:,} punti rappresentativi "
+        "di fallback."
+    )
 
 
 def command_lenses() -> None:

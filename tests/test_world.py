@@ -19,6 +19,7 @@ def make_world():
         "sources": [
             "istat_municipal_boundaries_2026",
             "natural_earth_land_10m",
+            "copernicus_dem_glo90",
         ],
         "regions": [
             {"code": f"{code:02d}", "name": f"Regione {code}"}

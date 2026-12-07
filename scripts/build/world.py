@@ -6,6 +6,7 @@ import gzip
 import io
 import json
 import math
+import statistics
 import zipfile
 from collections import Counter
 from collections.abc import Iterator
@@ -24,6 +25,10 @@ from shapely.strtree import STRtree
 
 from scripts.core.hexgrid import HexGrid
 from scripts.core.io import atomic_write_bytes, atomic_write_json
+from scripts.sources.copernicus_dem import (
+    DEFAULT_TILE_DIR as DEFAULT_DEM_TILE_DIR,
+    sample_elevation_points,
+)
 from scripts.sources.natural_earth import NATURAL_EARTH_LAND
 
 
@@ -47,6 +52,7 @@ COVER_TABLE = [{"id": 0, "name": "sconosciuta"}]
 WORLD_SOURCES = [
     "istat_municipal_boundaries_2026",
     NATURAL_EARTH_LAND.id,
+    "copernicus_dem_glo90",
 ]
 
 
@@ -394,6 +400,7 @@ def _build_world_data(
     radius_km: float,
     *,
     margin_km: float = DEFAULT_MARGIN_KM,
+    dem_tile_dir: Path = DEFAULT_DEM_TILE_DIR,
 ) -> dict[str, Any]:
     grid, origin_easting, origin_northing, extent = _grid_for_bounds(
         geographies.projected_bounds,
@@ -406,13 +413,20 @@ def _build_world_data(
     owner_region: list[int] = []
     land_area_km2: list[float] = []
     water: list[int] = []
-    elevation_m: list[None] = []
+    elevation_m: list[int | None] = []
     cover: list[int] = []
     italian_cells = 0
     context_cells = 0
     water_cells = 0
     sampled_region_fallback_cells = 0
     municipality_region_fallback_cells = 0
+    elevation_fallback_cells = 0
+    elevation_points_by_cell: dict[int, list[tuple[float, float]]] = {}
+    elevation_transformer = Transformer.from_crs(
+        METRIC_CRS,
+        GEOGRAPHIC_CRS,
+        always_xy=True,
+    )
     total_italian_area = geographies.italy.area / 1_000_000
 
     for row in range(grid.rows):
@@ -425,8 +439,10 @@ def _build_world_data(
                 origin_northing,
             )
             if geographies.italian_land.intersects(hexagon):
-                italian_area_m2 = geographies.italy.intersection(hexagon).area
+                italian_intersection = geographies.italy.intersection(hexagon)
+                italian_area_m2 = italian_intersection.area
             else:
+                italian_intersection = None
                 italian_area_m2 = 0.0
             if italian_area_m2 > 0:
                 samples = _sample_points(
@@ -436,6 +452,27 @@ def _build_world_data(
                     origin_easting,
                     origin_northing,
                 )
+                cell_index = len(owner_region)
+                elevation_coordinates = [
+                    elevation_transformer.transform(point.x, point.y)
+                    for point in samples
+                    if geographies.italian_land.covers(point)
+                ]
+                if not elevation_coordinates:
+                    if italian_intersection is None:
+                        raise ValueError(
+                            "intersezione italiana mancante per cella terrestre"
+                        )
+                    representative_point = italian_intersection.representative_point()
+                    elevation_coordinates.append(
+                        elevation_transformer.transform(
+                            representative_point.x,
+                            representative_point.y,
+                        )
+                    )
+                    elevation_fallback_cells += 1
+                if elevation_coordinates:
+                    elevation_points_by_cell[cell_index] = elevation_coordinates
                 sampled_regions = [
                     _region_for_point(point, geographies) for point in samples
                 ]
@@ -497,6 +534,33 @@ def _build_world_data(
             elevation_m.append(None)
             cover.append(0)
 
+    flat_elevation_points = [
+        point
+        for cell_points in elevation_points_by_cell.values()
+        for point in cell_points
+    ]
+    sampled_elevations = sample_elevation_points(
+        flat_elevation_points,
+        dem_tile_dir,
+    )
+    sample_offset = 0
+    elevation_sampled_cells = 0
+    for cell_index, cell_points in elevation_points_by_cell.items():
+        sample_count = len(cell_points)
+        valid_elevations = [
+            value
+            for value in sampled_elevations[
+                sample_offset : sample_offset + sample_count
+            ]
+            if value is not None
+        ]
+        if valid_elevations:
+            elevation_m[cell_index] = round(statistics.median(valid_elevations))
+            elevation_sampled_cells += 1
+        sample_offset += sample_count
+    if sample_offset != len(sampled_elevations) or elevation_sampled_cells == 0:
+        raise ValueError("campionamento Copernicus DEM senza valori terrestri")
+
     cells = grid.cell_count
     if not (
         len(owner_region)
@@ -557,6 +621,10 @@ def _build_world_data(
             "geometry_repairs": geographies.geometry_repairs,
             "sampled_region_fallback_cells": sampled_region_fallback_cells,
             "municipality_region_fallback_cells": municipality_region_fallback_cells,
+            "elevation_fallback_cells": elevation_fallback_cells,
+            "elevation_sampled_cells": elevation_sampled_cells,
+            "elevation_missing_cells": italian_cells - elevation_sampled_cells,
+            "elevation_sample_points": len(flat_elevation_points),
         },
     }
 
@@ -721,6 +789,7 @@ def build_world(
     natural_earth_archive: Path = DEFAULT_LAND,
     output: Path = DEFAULT_WORLD,
     report_path: Path = DEFAULT_RESOLUTION_REPORT,
+    dem_tile_dir: Path = DEFAULT_DEM_TILE_DIR,
 ) -> dict[str, Any]:
     geographies = _load_geographies(boundaries_archive, natural_earth_archive)
     comparison: list[dict[str, Any]] = []
@@ -729,7 +798,11 @@ def build_world(
     selected_radius: float | None = None
 
     for radius_km in RESOLUTION_CANDIDATES_KM:
-        world = _build_world_data(geographies, radius_km)
+        world = _build_world_data(
+            geographies,
+            radius_km,
+            dem_tile_dir=dem_tile_dir,
+        )
         content = _compact_world_bytes(world)
         compressed_size = len(gzip.compress(content, mtime=0))
         counts = world.pop("_build_counts")

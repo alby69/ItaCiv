@@ -53,7 +53,11 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
     "cols": 1,
     "rows": 1
   },
-  "sources": ["istat_municipal_boundaries_2026", "natural_earth_land_10m"],
+  "sources": [
+    "istat_municipal_boundaries_2026",
+    "natural_earth_land_10m",
+    "copernicus_dem_glo90"
+  ],
   "regions": [],
   "owner_region": [-3],
   "land_area_km2": [0.0],
@@ -73,9 +77,10 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
 - `land_area_km2` deriva dall'intersezione geometrica in EPSG:3035 fra l'esagono e l'unione dei confini comunali ISTAT; è serializzata al metro quadrato. La precisione numerica non implica accuratezza territoriale al metro: resta quella delle geometrie generalizzate della fonte.
 - `owner_region`: per una cella che interseca territorio italiano prevale sempre la regione italiana, anche se la cella è mista costa/acqua. Per le altre celle, la maggioranza dei sette campioni determina `-2` (terra estera di contesto) o `-1` (acqua).
 - `water` è un ID di `tables.water`: `0` significa terra, `1` acqua. La classificazione usa la maggioranza degli stessi sette campioni e i poligoni di terra Natural Earth 1:10m. È un contesto cartografico generalizzato, non una classificazione idrografica; laghi, fiumi e coste più dettagliati sono rinviati alla Fase 6. `cover` è un ID di `tables.cover`.
-- `sources` cita gli ID in `sources.json` che definiscono le geometrie amministrative italiane e il contesto terra/acqua.
+- `sources` cita gli ID in `sources.json` che definiscono le geometrie amministrative, il contesto terra/acqua e i dati di elevazione.
 - `water` può essere `null` se la copertura è sconosciuta; `0` e gli altri ID restano categorie definite dalla tabella.
-- `elevation_m` è opzionale e `null` se la fonte non fornisce copertura sufficiente.
+- `elevation_m` è la quota in metri del DSM Copernicus GLO-90 (release 2021), arrotondata al metro. Per ogni cella con territorio italiano si usa la mediana dei valori raster nei punti terrestri fra i sette campioni geometrici standard. Se nessuno dei sette punti cade nel territorio comunale, si campiona un punto rappresentativo dell'intersezione terra-cella; il report registra questi fallback. `null` indica che il raster non ha fornito un valore valido.
+- GLO-90 è un modello digitale di superficie, non un modello del solo suolo nudo: edifici e vegetazione possono influenzare la quota. La mediana dei punti è un riepilogo per cella, non una media areale; le celle senza territorio italiano non ricevono valori.
 - Campi di nuovi temi non vanno aggiunti senza aggiornare questo contratto e i controlli automatici.
 
 L'assegnazione regionale serve per contorni, selezione e controlli. Non sostituisce la vera aggregazione dei valori comunali usata per le lenti.
