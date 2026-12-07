@@ -33,6 +33,7 @@ from scripts.build.hydro import (
     build_hydro_geojson,
     validate_hydro_collection,
 )
+from scripts.build.geographic_qa import validate_geographic_landmarks
 from scripts.build.transport import (
     DEFAULT_OUTPUT as DEFAULT_TRANSPORT,
     build_transport_geojson,
@@ -441,6 +442,7 @@ def command_check() -> None:
     hydro_collection = json.loads(DEFAULT_HYDRO.read_text(encoding="utf-8"))
     transport_collection = json.loads(DEFAULT_TRANSPORT.read_text(encoding="utf-8"))
     validate_world(world)
+    geographic_qa = validate_geographic_landmarks(world)
     validate_population_grid(DEFAULT_POPULATION_GRID)
     world_sha256 = sha256_file(DEFAULT_WORLD)
     validate_lenses(lenses, world, world_sha256)
@@ -478,6 +480,13 @@ def command_check() -> None:
     print(
         "OK: manifest, interim, GeoJSON regionale, world.json, lenti esagonali "
         "e geometrie/layer cartografici per la mappa verificati."
+    )
+    print(
+        "QA geografico: "
+        f"{geographic_qa['island']} isole, "
+        f"{geographic_qa['coast']} costa parziale, "
+        f"{geographic_qa['lagoon']} laguna, "
+        f"{geographic_qa['mountain']} rilievi campione."
     )
 
 

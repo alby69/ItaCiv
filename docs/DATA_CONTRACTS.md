@@ -101,6 +101,8 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
 
 L'assegnazione regionale serve per contorni, selezione e controlli. Non sostituisce la vera aggregazione dei valori comunali usata per le lenti.
 
+La pipeline esegue inoltre una regressione geografica su punti rappresentativi di isole, costa, laguna e montagne. Verifica regione e superficie per le isole, una cella costiera parziale, una classe WorldCover d'acqua nella laguna veneta e quote minime in cinque rilievi. Questi punti sono controlli di regressione, non una fonte geografica né una prova di accuratezza uniforme dell'intera costa.
+
 ### `hexes.geojson` per il browser
 
 - Il builder esporta una feature Polygon WGS84 per ogni cella con territorio italiano. La geometria è l'esagono intero, proiettato da EPSG:3035 a EPSG:4326; lungo coste e isole può quindi estendersi sul mare.
@@ -203,5 +205,6 @@ La futura pipeline `check` deve almeno verificare:
 7. Baseline di dimensione proposta per la prima griglia: `world.json` + lenti ≤ 10 MB non compressi; Fase 4 misura anche gzip e caricamento reale, e può rivedere il target motivandolo.
 8. `hydro.geojson` deve riferirsi all'hash corrente di `hexes.geojson`, contenere geometrie WGS84 valide entro il ritaglio e includere almeno un elemento per ogni tipo dichiarato.
 9. `transport.geojson` deve riferirsi all'hash corrente di `hexes.geojson`, contenere geometrie WGS84 valide entro il ritaglio e riconciliare hash, URL e data di acquisizione con il manifest corrente.
+10. I punti di controllo geografici per isole, costa, laguna e montagne devono ricadere nelle categorie/regioni attese e avere area terrestre o quota coerenti; l'esito è verificato da `pipeline check`.
 
 La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. La Fase 5 genera `web/data/lenses.json` usando la griglia ISTAT 2021 esclusivamente come profilo spaziale calibrato ai totali POSAS 2026; il report locale registra le celle non assegnate e i fallback. `world.json` e `lenses.json` occupano insieme circa 1,67 MB non compressi, entro il budget iniziale di 10 MB.
