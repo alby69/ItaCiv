@@ -52,8 +52,15 @@
       </aside>
       <section class="map-area" aria-label="Mappa interattiva dell'Italia">
         <div id="map"></div>
-        <canvas id="hex-canvas" hidden tabindex="0" role="img"
-          aria-label="Mappa interattiva a esagoni. Usa rotella o più e meno per lo zoom, trascina per spostarti."></canvas>
+        <p id="hex-canvas-help" class="visually-hidden">
+          Con la mappa selezionata, usa le frecce per selezionare le celle vicine,
+          Maiusc più freccia per spostare la mappa e più o meno per lo zoom.
+          Il pannello laterale annuncia i dati della cella selezionata.
+        </p>
+        <canvas id="hex-canvas" hidden tabindex="0" role="application"
+          aria-label="Mappa interattiva a esagoni"
+          aria-describedby="hex-canvas-help"
+          aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown + -"></canvas>
         <div id="map-tooltip" class="map-tooltip" role="status" hidden></div>
         <div id="status" class="status" role="status">Caricamento dei dati…</div>
       </section>

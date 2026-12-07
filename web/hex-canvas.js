@@ -50,12 +50,19 @@ function pathsForGeometry(geometry) {
 }
 
 function prepareFeatures(features) {
-  return features.map((feature) => ({
-    feature,
-    polygons: pathsForGeometry(feature.geometry).map((polygon) => polygon.map(
+  return features.map((feature) => {
+    const polygons = pathsForGeometry(feature.geometry).map((polygon) => polygon.map(
       (ring) => ring.map(projectMercator),
-    )),
-  }));
+    ));
+    const outline = polygons[0]?.[0] ?? [];
+    const center = outline.length === 0
+      ? null
+      : outline.slice(0, -1).reduce(
+        (sum, point) => [sum[0] + point[0], sum[1] + point[1]],
+        [0, 0],
+      ).map((value) => value / (outline.length - 1));
+    return { feature, polygons, center };
+  });
 }
 
 function colorComponents(color) {
@@ -100,6 +107,7 @@ export class HexCanvasMap {
     this.transport = [];
     this.metric = null;
     this.selectedIndex = null;
+    this.keyboardIndex = null;
     this.hydroVisible = true;
     this.transportVisible = false;
     this.scale = 1;
@@ -125,6 +133,7 @@ export class HexCanvasMap {
   setOptions({ metric, selectedIndex, hydroVisible, transportVisible }) {
     this.metric = metric;
     this.selectedIndex = selectedIndex;
+    this.keyboardIndex = selectedIndex;
     this.hydroVisible = hydroVisible;
     this.transportVisible = transportVisible;
     this.draw();
@@ -249,15 +258,60 @@ export class HexCanvasMap {
     this.canvas.addEventListener("keydown", (event) => {
       if (event.key === "+" || event.key === "=") this.zoomAt(this.width / 2, this.height / 2, 1.2);
       else if (event.key === "-") this.zoomAt(this.width / 2, this.height / 2, 1 / 1.2);
-      else if (event.key === "ArrowLeft") this.offsetX += 40;
-      else if (event.key === "ArrowRight") this.offsetX -= 40;
-      else if (event.key === "ArrowUp") this.offsetY += 40;
-      else if (event.key === "ArrowDown") this.offsetY -= 40;
+      else if (event.shiftKey && event.key === "ArrowLeft") this.offsetX += 40;
+      else if (event.shiftKey && event.key === "ArrowRight") this.offsetX -= 40;
+      else if (event.shiftKey && event.key === "ArrowUp") this.offsetY += 40;
+      else if (event.shiftKey && event.key === "ArrowDown") this.offsetY -= 40;
+      else if (event.key === "ArrowLeft") this.moveSelection(-1, 0);
+      else if (event.key === "ArrowRight") this.moveSelection(1, 0);
+      else if (event.key === "ArrowUp") this.moveSelection(0, -1);
+      else if (event.key === "ArrowDown") this.moveSelection(0, 1);
       else return;
       event.preventDefault();
       this.draw();
       this.onCameraChange(this.getCamera());
     });
+  }
+
+  moveSelection(directionX, directionY) {
+    if (this.hexes.length === 0) return;
+    const current = this.hexes.find(
+      (item) => item.feature.properties.cell_index === this.keyboardIndex,
+    );
+    if (!current) {
+      const centerX = this.width / 2;
+      const centerY = this.height / 2;
+      const first = this.hexes.reduce((closest, item) => {
+        if (!item.center) return closest;
+        const [x, y] = this.screenPoint(item.center);
+        const distance = Math.hypot(x - centerX, y - centerY);
+        return !closest || distance < closest.distance
+          ? { item, distance }
+          : closest;
+      }, null);
+      if (first) this.selectByKeyboard(first.item);
+      return;
+    }
+
+    const [currentX, currentY] = this.screenPoint(current.center);
+    let best = null;
+    for (const item of this.hexes) {
+      if (item === current || !item.center) continue;
+      const [x, y] = this.screenPoint(item.center);
+      const deltaX = x - currentX;
+      const deltaY = y - currentY;
+      const forward = deltaX * directionX + deltaY * directionY;
+      if (forward <= 0) continue;
+      const lateral = Math.abs(deltaX * directionY - deltaY * directionX);
+      const score = Math.hypot(deltaX, deltaY) + lateral;
+      if (!best || score < best.score) best = { item, score };
+    }
+    if (best) this.selectByKeyboard(best.item);
+  }
+
+  selectByKeyboard(item) {
+    this.keyboardIndex = item.feature.properties.cell_index;
+    this.onSelect(item.feature);
   }
 
   resize() {

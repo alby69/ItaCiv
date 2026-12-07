@@ -70,11 +70,19 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
       coordinates: [[[11, 41], [13, 41], [13, 43], [11, 43], [11, 41]]],
     },
   };
+  const adjacentFeature = {
+    ...feature,
+    properties: { cell_index: 8, cover: 40 },
+    geometry: {
+      type: "Polygon",
+      coordinates: [[[13.1, 41], [15.1, 41], [15.1, 43], [13.1, 43], [13.1, 41]]],
+    },
+  };
   let selected = null;
   try {
     const map = new HexCanvasMap(canvas, { onSelect: (value) => { selected = value; }, onHover() {} });
     map.setData({
-      hexes: { features: [feature] },
+      hexes: { features: [feature, adjacentFeature] },
       hydro: { features: [] },
       transport: { features: [] },
     });
@@ -102,6 +110,34 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
     listeners.get("pointerdown")(pointer);
     listeners.get("pointerup")(pointer);
     assert.equal(selected, feature);
+    map.setOptions({
+      metric: { id: "cover", kind: "cover" },
+      selectedIndex: 7,
+      hydroVisible: false,
+      transportVisible: false,
+    });
+    let keyboardEventPrevented = false;
+    listeners.get("keydown")({
+      key: "ArrowRight",
+      shiftKey: false,
+      preventDefault() { keyboardEventPrevented = true; },
+    });
+    assert.equal(selected, adjacentFeature);
+    assert.equal(keyboardEventPrevented, true);
+    const cameraBeforePan = map.getCamera();
+    listeners.get("keydown")({
+      key: "ArrowLeft",
+      shiftKey: true,
+      preventDefault() {},
+    });
+    assert.ok(map.getCamera().centerX < cameraBeforePan.centerX);
+    const zoomBeforeKey = map.getCamera().zoom;
+    listeners.get("keydown")({
+      key: "+",
+      shiftKey: true,
+      preventDefault() {},
+    });
+    assert.ok(map.getCamera().zoom > zoomBeforeKey);
     const zoomBeforePinch = map.getCamera().zoom;
     listeners.get("pointerdown")({
       button: 0,
