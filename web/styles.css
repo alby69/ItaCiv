@@ -68,7 +68,8 @@ label,
   font-weight: 700;
 }
 
-select {
+select,
+input[type="search"] {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid #cdd5dc;
@@ -76,6 +77,53 @@ select {
   background: white;
   color: inherit;
   font: inherit;
+}
+
+.control-note,
+.search-status {
+  margin: -6px 0 0;
+  color: #63717d;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
+.search-status:empty {
+  display: none;
+}
+
+.municipality-results {
+  display: grid;
+  gap: 3px;
+  flex: 0 0 auto;
+  max-height: 230px;
+  margin: -6px 0 4px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.municipality-results[hidden] {
+  display: none;
+}
+
+.municipality-result {
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: #edf2f5;
+  color: #25313b;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  text-align: left;
+}
+
+.municipality-result:hover,
+.municipality-result:focus-visible {
+  background: #dce8ee;
+  outline: 2px solid #146ea1;
+  outline-offset: 1px;
 }
 
 .layer-toggle {

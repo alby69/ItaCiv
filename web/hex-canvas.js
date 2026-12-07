@@ -1,6 +1,9 @@
 import { CanvasCamera } from "./camera.js";
+import {
+  CanvasRenderer,
+  colorForValue as renderColorForValue,
+} from "./render.js";
 
-const WATER_COLORS = { 0: "#8eaa78", 1: "#4c91c5" };
 const COVER_COLORS = {
   0: "#aeb7bd",
   10: "#286b45",
@@ -17,6 +20,10 @@ const COVER_COLORS = {
 };
 const NO_DATA_COLOR = "#aeb7bd";
 const INITIAL_BOUNDS = [[6.2, 35.3], [19.1, 47.4]];
+
+function now() {
+  return globalThis.performance?.now?.() ?? Date.now();
+}
 
 export function projectMercator(coordinates) {
   const [longitude, latitude] = coordinates;
@@ -82,18 +89,7 @@ function interpolateColor(start, end, amount) {
 }
 
 export function colorForValue(metric, value) {
-  if (metric.kind === "cover") return COVER_COLORS[value] ?? NO_DATA_COLOR;
-  if (metric.kind === "water") return WATER_COLORS[value] ?? NO_DATA_COLOR;
-  if (!Number.isFinite(value)) return NO_DATA_COLOR;
-  const [minimum, maximum] = metric.domain;
-  if (!Number.isFinite(minimum) || !Number.isFinite(maximum) || maximum <= minimum) {
-    return metric.ramp[Math.floor(metric.ramp.length / 2)] ?? NO_DATA_COLOR;
-  }
-  const scaled = Math.max(0, Math.min(1, (value - minimum) / (maximum - minimum)));
-  const position = scaled * (metric.ramp.length - 1);
-  const lowerIndex = Math.floor(position);
-  const upperIndex = Math.min(metric.ramp.length - 1, lowerIndex + 1);
-  return interpolateColor(metric.ramp[lowerIndex], metric.ramp[upperIndex], position - lowerIndex);
+  return renderColorForValue(metric, value);
 }
 
 export class HexCanvasMap {
@@ -108,6 +104,7 @@ export class HexCanvasMap {
       projectMercator([INITIAL_BOUNDS[0][0], INITIAL_BOUNDS[1][1]]),
       projectMercator([INITIAL_BOUNDS[1][0], INITIAL_BOUNDS[0][1]]),
     ]);
+    this.renderer = new CanvasRenderer(this.context, this.camera);
     this.hexes = [];
     this.hydro = [];
     this.transport = [];
@@ -148,6 +145,14 @@ export class HexCanvasMap {
   setCamera(state) {
     if (!this.camera.setViewState(state)) return;
     this.draw();
+  }
+
+  getPerformanceStats() {
+    return this.renderer.getPerformanceStats();
+  }
+
+  benchmarkRenderer(iterations = 30) {
+    return this.renderer.benchmarkRenderer(iterations, this.renderState());
   }
 
   destroy() {
@@ -363,102 +368,39 @@ export class HexCanvasMap {
     return this.camera.toScreen(point);
   }
 
+  focusCoordinates(coordinates, zoom = 4.5) {
+    const point = projectMercator(coordinates);
+    const item = this.hexes.find(({ polygons }) =>
+      polygons.some((polygon) => pointInPolygon(point, polygon[0])),
+    );
+    if (!item) return null;
+    this.camera.setViewState({
+      centerX: point[0],
+      centerY: point[1],
+      zoom: Math.max(this.getCamera()?.zoom ?? 1, zoom),
+    });
+    this.draw();
+    this.onCameraChange(this.getCamera());
+    this.onSelect(item.feature);
+    return item.feature;
+  }
+
+  renderState() {
+    return {
+      width: this.width,
+      height: this.height,
+      hexes: this.hexes,
+      hydro: this.hydro,
+      transport: this.transport,
+      metric: this.metric,
+      selectedIndex: this.selectedIndex,
+      hydroVisible: this.hydroVisible,
+      transportVisible: this.transportVisible,
+    };
+  }
+
   draw() {
-    if (!this.width || !this.height || !this.metric) return;
-    const context = this.context;
-    context.clearRect(0, 0, this.width, this.height);
-    context.fillStyle = "#e8f0ed";
-    context.fillRect(0, 0, this.width, this.height);
-    const selected = [];
-    const lineWidth = Math.max(0.35, Math.min(1.6, this.camera.scale / 900));
-    for (const item of this.hexes) {
-      const index = item.feature.properties.cell_index;
-      if (index === this.selectedIndex) {
-        selected.push(item);
-        continue;
-      }
-      this.drawPolygon(item, colorForValue(this.metric, item.feature.properties[this.metric.id]), lineWidth);
-    }
-    for (const item of selected) {
-      this.drawPolygon(item, colorForValue(this.metric, item.feature.properties[this.metric.id]), lineWidth, true);
-    }
-    if (this.hydroVisible) this.drawOverlay(this.hydro, "hydro");
-    if (this.transportVisible) this.drawOverlay(this.transport, "transport");
-  }
-
-  isVisible(points) {
-    if (points.length === 0) return false;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const point of points) {
-      const [x, y] = this.screenPoint(point);
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y);
-      maxY = Math.max(maxY, y);
-    }
-    return maxX >= 0 && minX <= this.width && maxY >= 0 && minY <= this.height;
-  }
-
-  drawPolygon(item, color, lineWidth, selected = false) {
-    const context = this.context;
-    for (const polygon of item.polygons) {
-      if (!this.isVisible(polygon[0])) continue;
-      context.beginPath();
-      for (const ring of polygon) {
-        ring.forEach((point, index) => {
-          const [x, y] = this.screenPoint(point);
-          if (index === 0) context.moveTo(x, y);
-          else context.lineTo(x, y);
-        });
-        context.closePath();
-      }
-      context.fillStyle = color;
-      context.fill("evenodd");
-      context.strokeStyle = selected ? "#14232b" : "#ffffff";
-      context.lineWidth = selected ? Math.max(1.5, lineWidth * 2.5) : lineWidth;
-      context.stroke();
-    }
-  }
-
-  drawOverlay(items, layer) {
-    const context = this.context;
-    for (const item of items) {
-      const kind = item.feature.properties?.kind;
-      if (layer === "transport") {
-        context.strokeStyle = kind === "road" ? "#bd653a" : "#4b4555";
-        context.lineWidth = Math.max(0.7, Math.min(2, this.camera.scale / 700));
-        context.setLineDash(kind === "rail" ? [4, 3] : []);
-      } else if (kind === "lake") {
-        context.fillStyle = "#55a8dc";
-        context.strokeStyle = "#287da9";
-        context.lineWidth = 0.7;
-      } else {
-        context.strokeStyle = "#176f9f";
-        context.lineWidth = Math.max(0.7, Math.min(2, this.camera.scale / 700));
-      }
-      for (const polygon of item.polygons) {
-        if (!this.isVisible(polygon[0])) continue;
-        context.beginPath();
-        for (const ring of polygon) {
-          ring.forEach((point, index) => {
-            const [x, y] = this.screenPoint(point);
-            if (index === 0) context.moveTo(x, y);
-            else context.lineTo(x, y);
-          });
-          if (layer === "hydro" && kind === "lake") context.closePath();
-        }
-        if (layer === "hydro" && kind === "lake") {
-          context.globalAlpha = 0.62;
-          context.fill();
-          context.globalAlpha = 1;
-        }
-        context.stroke();
-      }
-    }
-    context.setLineDash([]);
+    this.renderer.draw(this.renderState());
   }
 
   hitTest(event) {

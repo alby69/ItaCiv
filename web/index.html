@@ -26,6 +26,18 @@
         <label for="lens">Tema</label>
         <select id="lens"></select>
 
+        <label for="municipality-search">Cerca un comune</label>
+        <input id="municipality-search" type="search" minlength="2"
+          autocomplete="off" placeholder="Es. Agliè o 001001"
+          aria-controls="municipality-search-results"
+          aria-describedby="municipality-search-note municipality-search-status">
+        <p id="municipality-search-note" class="control-note">
+          La ricerca inquadra un punto interno al comune; i valori mostrati restano
+          quelli dell'esagono, non conteggi comunali.
+        </p>
+        <p id="municipality-search-status" class="search-status" aria-live="polite"></p>
+        <ul id="municipality-search-results" class="municipality-results" hidden></ul>
+
         <label class="layer-toggle" for="hydro-visible">
           <input id="hydro-visible" type="checkbox" checked>
           Laghi e fiumi

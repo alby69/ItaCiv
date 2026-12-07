@@ -1,5 +1,11 @@
 import { HexCanvasMap } from "./hex-canvas.js";
 import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
+import {
+  currentHexMetric as resolveHexMetric,
+  enrichHexCollection as enrichWorldHexCollection,
+  validateMunicipalitySearchIndex,
+} from "./world.js";
+import { createMapUI, mountMunicipalitySearch } from "./ui.js";
 
 (() => {
   const regionalColors = ["#eff6e8", "#cfe5b4", "#91c47b", "#4d9b66", "#176b4d"];
@@ -47,6 +53,9 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
   const mapElement = document.getElementById("map");
   const hexCanvas = document.getElementById("hex-canvas");
   const mapTooltip = document.getElementById("map-tooltip");
+  const municipalitySearchInput = document.getElementById("municipality-search");
+  const municipalitySearchResults = document.getElementById("municipality-search-results");
+  const municipalitySearchStatus = document.getElementById("municipality-search-status");
   const regionalMetrics = {
     popolazione: {
       label: "Popolazione totale",
@@ -66,6 +75,7 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
   let hexCollection;
   let hydroCollection;
   let transportCollection;
+  let municipalitySearchIndex;
   let world;
   let lensDocument;
   let activeView = "hex";
@@ -74,6 +84,7 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
   let selectedCellIndex = null;
   let selectedHexFeature = null;
   let map;
+  let mapUI;
   let canvasMap;
   let mapReady = false;
   let restoringUrl = false;
@@ -203,105 +214,11 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
   }
 
   function enrichHexCollection() {
-    const expectedCells = world.owner_region.filter((region) => region >= 0).length;
-    const gridCellCount = world.grid.cols * world.grid.rows;
-    if (
-      hexCollection.type !== "FeatureCollection"
-      || hexCollection.features.length !== expectedCells
-      || lensDocument.grid.cols !== world.grid.cols
-      || lensDocument.grid.rows !== world.grid.rows
-      || lensDocument.grid.radius_km !== world.grid.radius_km
-      || world.cover.length !== gridCellCount
-      || world.elevation_m.length !== gridCellCount
-      || world.water.length !== gridCellCount
-      || lensDocument.lenses.some(
-        (metric) => !Array.isArray(metric.values)
-          || metric.values.length !== gridCellCount,
-      )
-    ) {
-      throw new Error(
-        "Geometrie, world.json e lenses.json non sono allineati. " +
-        "Rigenera i dati con `python -m scripts.pipeline all`.",
-      );
-    }
-
-    const lensValues = new Map(
-      lensDocument.lenses.map((metric) => [metric.id, metric.values]),
-    );
-    const regionByIndex = world.regions;
-    const coverNames = new Map(
-      world.tables.cover.map((row) => [row.id, row.name]),
-    );
-    const waterNames = new Map(
-      world.tables.water.map((row) => [row.id, row.name]),
-    );
-    const seen = new Set();
-
-    hexCollection.features.forEach((feature) => {
-      const index = feature.properties?.cell_index;
-      if (
-        !Number.isInteger(index)
-        || index < 0
-        || index >= world.owner_region.length
-        || world.owner_region[index] < 0
-        || seen.has(index)
-      ) {
-        throw new Error("hexes.geojson contiene un indice cella non valido.");
-      }
-      seen.add(index);
-      const regionIndex = world.owner_region[index];
-      Object.assign(feature.properties, {
-        region_code: regionByIndex[regionIndex].code,
-        region_name: regionByIndex[regionIndex].name,
-        land_area_km2: world.land_area_km2[index],
-        water: world.water[index],
-        water_name: waterNames.get(world.water[index]) ?? "sconosciuta",
-        elevation_m: world.elevation_m[index],
-        cover: world.cover[index],
-        cover_name: coverNames.get(world.cover[index]) ?? "sconosciuta",
-      });
-      for (const [metricId, values] of lensValues) {
-        feature.properties[metricId] = values[index];
-      }
-    });
-
-    if (seen.size !== expectedCells) {
-      throw new Error("hexes.geojson non contiene tutte le celle italiane.");
-    }
+    enrichWorldHexCollection(hexCollection, world, lensDocument);
   }
 
   function currentHexMetric() {
-    const populationLens = lensDocument.lenses.find(
-      (metric) => metric.id === lens.value,
-    );
-    if (populationLens) {
-      return { ...populationLens, kind: "continuous" };
-    }
-    if (lens.value === "elevation_m") {
-      const values = world.elevation_m.filter(Number.isFinite);
-      return {
-        id: "elevation_m",
-        name: "Quota del terreno",
-        unit: "metri sul livello del mare",
-        kind: "continuous",
-        domain: [Math.min(...values), Math.max(...values)],
-        ramp: ["#315c75", "#6ca6a2", "#d9d59b", "#c88952", "#7d4938"],
-      };
-    }
-    if (lens.value === "cover") {
-      return {
-        id: "cover",
-        name: "Copertura del suolo",
-        kind: "cover",
-        categories: world.tables.cover,
-      };
-    }
-    return {
-      id: "water",
-      name: "Contesto terra/acqua",
-      kind: "water",
-      categories: world.tables.water,
-    };
+    return resolveHexMetric(lens.value, world, lensDocument);
   }
 
   function metricOptions() {
@@ -365,150 +282,20 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
     return numberFormat.format(value);
   }
 
-  function renderDiscreteLegend(metric) {
-    legend.replaceChildren();
-    const colors = metric.kind === "cover" ? coverColors : waterColors;
-    metric.categories.forEach((category) => {
-      const row = document.createElement("div");
-      row.className = "legend-row";
-      const swatch = document.createElement("span");
-      swatch.className = "legend-swatch";
-      swatch.style.backgroundColor = colors[category.id] ?? noDataColor;
-      const label = document.createElement("span");
-      label.textContent = category.name;
-      row.append(swatch, label);
-      legend.append(row);
-    });
-  }
-
-  function renderContinuousLegend(metric) {
-    legend.replaceChildren();
-    const gradient = document.createElement("div");
-    gradient.className = "legend-gradient";
-    gradient.style.background = `linear-gradient(90deg, ${metric.ramp.join(", ")})`;
-    const range = document.createElement("div");
-    range.className = "legend-range";
-    const lower = document.createElement("span");
-    lower.textContent = formatHexValue(metric, metric.domain[0]);
-    const upper = document.createElement("span");
-    upper.textContent = formatHexValue(metric, metric.domain[1]);
-    range.append(lower, upper);
-    legend.append(gradient, range);
-  }
-
-  function renderRegionLegend(metricId) {
-    const { breaks } = regionColorExpression(metricId);
-    legend.replaceChildren();
-    regionalColors.forEach((color, index) => {
-      const row = document.createElement("div");
-      row.className = "legend-row";
-      const swatch = document.createElement("span");
-      swatch.className = "legend-swatch";
-      swatch.style.backgroundColor = color;
-      const label = document.createElement("span");
-      if (index === 0) {
-        label.textContent = `≤ ${numberFormat.format(breaks[0] ?? 0)}`;
-      } else if (index === regionalColors.length - 1) {
-        label.textContent = `> ${numberFormat.format(breaks[index - 1])}`;
-      } else {
-        label.textContent =
-          `${numberFormat.format(breaks[index - 1])} – ` +
-          `${numberFormat.format(breaks[index])}`;
-      }
-      row.append(swatch, label);
-      legend.append(row);
-    });
-  }
-
   function renderLegend() {
-    if (activeView === "regions") {
-      renderRegionLegend(lens.value);
-      return;
-    }
-    const metric = currentHexMetric();
-    if (metric.kind === "continuous") {
-      renderContinuousLegend(metric);
-    } else {
-      renderDiscreteLegend(metric);
-    }
+    mapUI.renderLegend(activeView, lens.value);
   }
 
   function renderRegions() {
-    const metricId = lens.value;
-    const sorted = [...regionalGeojson.features].sort(
-      (a, b) => b.properties[metricId] - a.properties[metricId],
-    );
-    regionList.replaceChildren();
-    sorted.forEach((feature) => {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.className = "region-button";
-      button.type = "button";
-      button.dataset.code = feature.properties.codice_regione;
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.code === selectedRegionCode),
-      );
-      const name = document.createElement("span");
-      name.textContent = feature.properties.regione;
-      const value = document.createElement("span");
-      value.textContent = numberFormat.format(feature.properties[metricId]);
-      button.append(name, value);
-      button.addEventListener("click", () => selectRegion(feature));
-      item.append(button);
-      regionList.append(item);
-    });
+    mapUI.renderRegions(lens.value, selectedRegionCode, selectRegion);
   }
 
   function showRegion(feature, coordinates) {
-    const properties = feature.properties;
-    const metric = regionalMetrics[lens.value];
-    selectedPanel.replaceChildren();
-    const heading = document.createElement("h2");
-    heading.textContent = properties.regione;
-    const mainValue = document.createElement("p");
-    mainValue.textContent = metric.format(properties[lens.value]);
-    const population = document.createElement("p");
-    population.textContent =
-      `Totale: ${numberFormat.format(properties.popolazione)} · ` +
-      `Maschi: ${numberFormat.format(properties.maschi)} · ` +
-      `Femmine: ${numberFormat.format(properties.femmine)}`;
-    const ages = document.createElement("p");
-    ages.textContent =
-      `0–14 anni: ${numberFormat.format(properties.under_15)} · ` +
-      `65+: ${numberFormat.format(properties.over_64)}`;
-    selectedPanel.append(heading, mainValue, population, ages);
-    if (coordinates) {
-      showPopup(properties.regione, mainValue.textContent, coordinates);
-    }
+    mapUI.showRegion(feature, lens.value, coordinates);
   }
 
   function showHex(feature, coordinates) {
-    const properties = feature.properties;
-    const metric = currentHexMetric();
-    selectedPanel.replaceChildren();
-    const heading = document.createElement("h2");
-    heading.textContent = `Esagono ${properties.cell_index} · ${properties.region_name}`;
-    const mainValue = document.createElement("p");
-    mainValue.textContent = `${metric.name}: ${formatHexValue(
-      metric,
-      properties[metric.id],
-    )}`;
-    const area = document.createElement("p");
-    area.textContent =
-      `Territorio italiano: ${decimalFormat.format(properties.land_area_km2)} km²`;
-    const cover = document.createElement("p");
-    cover.textContent = `Suolo: ${properties.cover_name}`;
-    const elevation = document.createElement("p");
-    elevation.textContent = properties.elevation_m === null
-      ? "Quota: dato non disponibile"
-      : `Quota DSM: ${numberFormat.format(properties.elevation_m)} m`;
-    const water = document.createElement("p");
-    water.textContent = `Contesto: ${properties.water_name}`;
-    selectedPanel.append(heading, mainValue, area, cover, elevation, water);
-    if (coordinates) {
-      showPopup(heading.textContent, mainValue.textContent, coordinates);
-    }
+    mapUI.showHex(feature, lens.value, coordinates);
   }
 
   function showPopup(title, detail, coordinates) {
@@ -558,6 +345,25 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
     syncUrlState();
   }
 
+  function locateMunicipality(municipality) {
+    if (activeView !== "hex") {
+      viewSelect.value = "hex";
+      applyView();
+    }
+    const feature = canvasMap.focusCoordinates(municipality.coordinates);
+    if (!feature) {
+      setStatus(
+        `Non è stato possibile localizzare ${municipality.name} nella griglia.`,
+        true,
+      );
+      return;
+    }
+    setStatus(
+      `${municipality.name}, ${municipality.region_name}: punto rappresentativo ` +
+      "del comune. I valori mostrati sono quelli dell'esagono selezionato.",
+    );
+  }
+
   function showHexTooltip(feature, x, y) {
     if (!feature || activeView !== "hex") {
       mapTooltip.hidden = true;
@@ -605,18 +411,7 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
   }
 
   function showNoSelection() {
-    selectedPanel.replaceChildren();
-    const heading = document.createElement("h2");
-    const message = document.createElement("p");
-    if (activeView === "hex") {
-      heading.textContent = "Seleziona un esagono";
-      message.textContent =
-        "Esplora la copertura del suolo, la quota e gli indicatori demografici.";
-    } else {
-      heading.textContent = "Seleziona una regione";
-      message.textContent = "La mappa mostra dati aggregati a livello regionale.";
-    }
-    selectedPanel.append(heading, message);
+    mapUI.showNoSelection(activeView === "hex");
   }
 
   function updateLens() {
@@ -722,6 +517,7 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
       transportCollection,
       world,
       lensDocument,
+      municipalitySearchIndex,
     ] = await Promise.all([
       fetchJson("./data/it-pop-2026.geojson"),
       fetchJson("./data/hexes.geojson"),
@@ -729,6 +525,7 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
       fetchJson("./data/transport.geojson"),
       fetchJson("./data/world.json"),
       fetchJson("./data/lenses.json"),
+      fetchJson("./data/municipality-search.json"),
     ]);
     if (
       regionalGeojson.type !== "FeatureCollection"
@@ -738,12 +535,48 @@ import { parseMapUrlState, writeMapUrlState } from "./map-url-state.js";
     }
     validateHydroCollection();
     validateTransportCollection();
+    const regionNames = new Map(
+      regionalGeojson.features.map((feature) => [
+        String(feature.properties.codice_regione).padStart(2, "0"),
+        feature.properties.regione,
+      ]),
+    );
+    const municipalities = validateMunicipalitySearchIndex(municipalitySearchIndex)
+      .map((municipality) => ({
+        ...municipality,
+        region_name: regionNames.get(municipality.region_code) ?? municipality.region_code,
+      }));
     enrichHexCollection();
+    mapUI = createMapUI({
+      legend,
+      regionList,
+      selectedPanel,
+      regionalGeojson,
+      regionalMetrics,
+      regionalColors,
+      numberFormat,
+      decimalFormat,
+      currentHexMetric,
+      formatHexValue,
+      openPopup: showPopup,
+    });
     populateMetricSelect("cover");
     canvasMap = new HexCanvasMap(hexCanvas, {
       onSelect: (feature) => selectHex(feature),
       onHover: showHexTooltip,
       onCameraChange: syncUrlState,
+    });
+    mountMunicipalitySearch({
+      input: municipalitySearchInput,
+      results: municipalitySearchResults,
+      status: municipalitySearchStatus,
+      municipalities,
+      onSelect: locateMunicipality,
+    });
+    window.itacivDiagnostics = Object.freeze({
+      getRendererStats: () => canvasMap?.getPerformanceStats() ?? null,
+      benchmarkRenderer: (iterations = 30) =>
+        canvasMap?.benchmarkRenderer(iterations) ?? null,
     });
     canvasMap.setData({
       hexes: hexCollection,

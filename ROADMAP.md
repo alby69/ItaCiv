@@ -112,16 +112,19 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 ### Fase 7 — Mappa Canvas e interazione in stile usaciv
 
 - [x] Avviare la migrazione graduale: la vista esagonale usa Canvas 2D in un modulo JavaScript statico, mentre la vista regionale resta su MapLibre.
-- [ ] Completare la separazione dei moduli `camera`, `hex`, `world`, `render`, `ui` e `app`; `camera` e il renderer Canvas sono ora moduli statici separati, mentre geometria, dati, UI e bootstrap richiedono ancora ulteriore separazione.
+- [x] Separare camera, interazione Canvas, stato URL, dati, rendering, UI e bootstrap in moduli JavaScript statici (`camera.js`, `hex-canvas.js`, `map-url-state.js`, `world.js`, `render.js`, `ui.js`, `app.js`).
 - [x] Estendere il prototipo browser con vista Regioni/Esagoni, selezione cella, pannello informativo e temi demografici, WorldCover, quota e terra/acqua.
-- [x] Portare in Canvas pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti e legenda; ricerca per comune/città ancora da implementare.
+- [x] Portare in Canvas pan/zoom, selezione cella, tooltip, pannello laterale, selettore lenti, legenda e ricerca per comune.
+- [x] Generare e validare l'indice dei 7.896 comuni dai confini ISTAT 2026; la ricerca senza distinzione di accenti localizza un punto interno rappresentativo e non attribuisce dati comunali all'esagono.
 - [x] Disegnare le celle, i loro confini e i layer idrografici/trasporti; etichette e simboli restano da valutare alle diverse scale.
 - [x] Rendere condivisibile lo stato essenziale nell'URL (vista, lente, cella/regione selezionata, layer e inquadratura); ripristinarlo anche con navigazione avanti/indietro.
 - [x] Aggiungere la navigazione e selezione delle celle da tastiera, scorciatoie documentate e annuncio live dei dettagli selezionati.
-- [ ] Validare layout e gesture mobile in browser reali; il Canvas ha altezza responsive, pan touch a un dito e zoom pinch a due dita, coperto da test d'interazione sintetici.
-- [ ] Misurare il frame rate e il costo dei layer; il renderer culla già le celle fuori viewport e ridisegna su interazione o cambio dati, ma le prestazioni non sono ancora profilate.
+- [x] Verificare layout responsive in Chromium desktop e mobile emulato; i test d'interazione coprono pan touch e pinch sintetici.
+- [x] Aggiungere diagnostica e benchmark ripetibile dei tempi di disegno Canvas per esagoni, idrografia e trasporti; il risultato riporta media/mediana/p95 e conteggi visibili, ma non equivale a un frame rate percepito.
+- [x] Verificare in Chromium desktop e mobile emulato ricerca, selezione, stato URL, benchmark del renderer, altezza Canvas e assenza di overflow orizzontale.
+- [ ] Verificare su dispositivi fisici e con screen reader; misurare il frame rate percepito, che non è deducibile dal benchmark sincrono del renderer.
 
-**Uscita:** navigazione fluida e coerente su desktop e telefono, senza dipendenze di build frontend non necessarie.
+**Uscita — implementazione completata:** mappa Canvas modulare, ricercabile, navigabile da tastiera/touch e condivisibile via URL; renderer verificato in Chromium desktop e viewport mobile emulato. La prova su dispositivi fisici, la verifica con screen reader e il frame rate percepito restano QA da completare e non sono dichiarati come verificati.
 
 ### Fase 8 — Altri indicatori, layer e città
 
@@ -150,7 +153,7 @@ Aggiungere una fonte e una funzionalità per volta; ogni voce necessita di test,
 
 ## Prossimo passo concreto
 
-Le Fasi 1–6 sono completate per il prototipo: oltre ai layer, `pipeline check` controlla landmark geografici per isole, costa, laguna e montagne. La Fase 7 è in corso: la mappa esagonale è passata a Canvas, l'URL ne conserva stato e inquadratura, il renderer gestisce pan touch e pinch e le celle sono selezionabili anche da tastiera; la camera è ora isolata in un modulo dedicato. Restano ricerca, ulteriore modularizzazione, prova su browser/dispositivi reali e misure prestazionali prima di considerare conclusa la migrazione. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
+Le Fasi 1–7 sono completate per l'implementazione MVP: la Fase 7 comprende renderer Canvas, ricerca comunale basata su punti interni ISTAT, moduli frontend separati, stato URL e controlli interattivi verificati con test e smoke test Chromium desktop/mobile emulato. Restano QA su dispositivi fisici, screen reader e frame rate percepito. La Fase 8 può procedere aggiungendo indicatori con fonti, scale e limiti documentati. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
 
 ## Registro di avanzamento
 
@@ -179,3 +182,5 @@ Le Fasi 1–6 sono completate per il prototipo: oltre ai layer, `pipeline check`
 - 2026-12-07: esteso lo stato condivisibile dell'app con query URL per vista, lente, selezione, layer e centro/zoom Canvas; lo stato viene ripristinato all'apertura e su `popstate`, preservando gli altri parametri e il frammento dell'URL. Aggiunte prove di round-trip camera, mantenimento dell'inquadratura al resize e pinch a due dita; corretta la dimensione Canvas nel layout mobile. Tutti i 51 test Python, i 12 test JavaScript e `pipeline check` passano; sintassi JS e `git diff --check` sono puliti. Restano da verificare layout/interazioni su browser reali, implementare la selezione da tastiera (aggiunta nella milestone successiva), la ricerca e la profilazione del renderer.
 - 2026-12-07: aggiunta la navigazione spaziale da tastiera: frecce per selezionare la cella più vicina nella direzione indicata, Maiusc+frecce per pan e `+`/`-` per zoom. La mappa dichiara ruolo e scorciatoie accessibili; il pannello live annuncia la cella selezionata. Test Canvas verificano la selezione direzionale oltre a pan, resize e pinch. Verifica assistiva con screen reader e browser reali ancora da eseguire.
 - 2026-12-07: estratta la logica di inquadratura, pan, zoom ancorato al puntatore e resize in `web/camera.js`; `web/hex-canvas.js` delega ora la trasformazione della camera e conserva le interazioni esistenti. Aggiunti test isolati per fit, serializzazione, zoom al cursore e resize. Verifiche: 15 test JavaScript, 51 Python, `pipeline check` e smoke renderer su tutti i 5.221 esagoni e layer cartografici passano. La separazione di geometria, dati, UI e bootstrap è ancora da completare.
+- 2026-12-07: aggiunti contatori di tempo per draw Canvas e per layer, conteggio geometrie visibili e benchmark ripetibile invocabile dalla console (`window.itacivDiagnostics.benchmarkRenderer(30)`). Test JavaScript verificano metriche e input non valido; la misura rimane limitata al draw sincrono e non sostituisce la verifica su browser/dispositivi reali.
+- 2026-12-07: completata l'implementazione della Fase 7. La ricerca usa punti rappresentativi interni ricavati dai confini ISTAT e indicizza 7.896 comuni; i valori mostrati restano quelli dell'esagono, non conteggi comunali. Separati i moduli dati, rendering e UI; aggiunti test di ricerca/accessibilità e verifiche Chromium desktop/mobile emulato (Agliè, URL, benchmark, Canvas mobile 390×490 senza overflow). Tutti i 53 test Python, i 20 test JavaScript, `pipeline check`, `node --check` e `git diff --check` passano. Restano da verificare dispositivi fisici, screen reader e frame rate percepito.

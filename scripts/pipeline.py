@@ -40,6 +40,11 @@ from scripts.build.transport import (
     read_transport_source_files,
     validate_transport_collection,
 )
+from scripts.build.municipality_search import (
+    DEFAULT_OUTPUT as DEFAULT_MUNICIPALITY_SEARCH,
+    build_municipality_search_index,
+    validate_municipality_search_index,
+)
 from scripts.build.population_lenses import (
     DEFAULT_OUTPUT as DEFAULT_LENSES,
     DEFAULT_REPORT as DEFAULT_LENSES_REPORT,
@@ -413,6 +418,14 @@ def command_transport() -> None:
     )
 
 
+def command_search() -> None:
+    index = build_municipality_search_index()
+    print(
+        f"Indice di ricerca comunale generato: {DEFAULT_MUNICIPALITY_SEARCH} "
+        f"({len(index['features']):,} comuni)."
+    )
+
+
 def command_check() -> None:
     _check_manifest()
     if not DEFAULT_INTERIM.is_file():
@@ -433,6 +446,10 @@ def command_check() -> None:
     if not DEFAULT_TRANSPORT.is_file():
         raise ValueError(
             "transport.geojson assente: eseguire prima `pipeline.py transport`"
+        )
+    if not DEFAULT_MUNICIPALITY_SEARCH.is_file():
+        raise ValueError(
+            "indice ricerca comunale assente: eseguire prima `pipeline.py search`"
         )
 
     collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
@@ -456,6 +473,7 @@ def command_check() -> None:
         sha256_file(DEFAULT_HEX_GEOJSON),
         read_transport_source_files(),
     )
+    municipality_search = validate_municipality_search_index()
     features = collection.get("features", [])
     regional_data = load_population_csv(DEFAULT_CSV)
     expected_population = sum(row["total"][2] for row in regional_data.values())
@@ -479,7 +497,8 @@ def command_check() -> None:
     _print_report(report, include_crosswalk_count=False)
     print(
         "OK: manifest, interim, GeoJSON regionale, world.json, lenti esagonali "
-        "e geometrie/layer cartografici per la mappa verificati."
+        "e geometrie/layer cartografici per la mappa verificati; "
+        f"indice di ricerca per {len(municipality_search['features']):,} comuni valido."
     )
     print(
         "QA geografico: "
@@ -498,6 +517,7 @@ def command_all(*, refresh: bool = False) -> None:
     command_lenses()
     command_hydro()
     command_transport()
+    command_search()
     command_check()
 
 
@@ -529,10 +549,17 @@ def main() -> None:
         "transport",
         help="genera i layer Natural Earth di strade principali e ferrovie",
     )
+    subparsers.add_parser(
+        "search",
+        help="genera l'indice di ricerca basato sui confini ISTAT comunali",
+    )
     subparsers.add_parser("check", help="verifica manifest e output della pipeline")
     all_parser = subparsers.add_parser(
         "all",
-        help="esegue fetch, process, build, world, lenses, hydro, transport e check",
+        help=(
+            "esegue fetch, process, build, world, lenses, hydro, transport, "
+            "search e check"
+        ),
     )
     all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
@@ -557,6 +584,8 @@ def main() -> None:
             command_hydro()
         elif args.command == "transport":
             command_transport()
+        elif args.command == "search":
+            command_search()
         elif args.command == "check":
             command_check()
         elif args.command == "all":

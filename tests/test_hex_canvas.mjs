@@ -159,6 +159,18 @@ test("Canvas hex selection uses the same projected geometry as rendering", () =>
     assert.ok(map.getCamera().zoom > zoomBeforePinch);
     listeners.get("pointerup")({ pointerId: 2 });
     listeners.get("pointerup")({ pointerId: 3 });
+    assert.equal(map.focusCoordinates([12, 42]), feature);
+    assert.equal(selected, feature);
+    assert.equal(map.focusCoordinates([0, 0]), null);
+    const stats = map.getPerformanceStats();
+    assert.ok(stats.frameCount > 0);
+    assert.ok(stats.averageFrameMs >= 0);
+    assert.ok(stats.averageLayerMs.hexes >= 0);
+    const benchmark = map.benchmarkRenderer(3);
+    assert.equal(benchmark.iterations, 3);
+    assert.ok(benchmark.averageFrameMs >= 0);
+    assert.ok(benchmark.p95FrameMs >= 0);
+    assert.throws(() => map.benchmarkRenderer(0), RangeError);
     map.destroy();
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
