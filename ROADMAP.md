@@ -75,14 +75,14 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 
 ### Fase 4 — Griglia esagonale e mondo italiano
 
-- [ ] Implementare una griglia odd-r pointy-top e i test di round-trip, vicinato, limiti e casi di arrotondamento.
-- [ ] Condividere casi di test ("golden fixtures") tra Python e JavaScript, come fa usaciv, per evitare celle diverse fra pipeline e browser.
-- [ ] Confrontare 2–3 risoluzioni su tutto il territorio; scegliere la dimensione osservando leggibilità, numero di celle e peso, senza copiare automaticamente i 25 km USA.
-- [ ] Convertire confini comunali/regionali nella proiezione del contratto e classificare celle terra/acqua/estero.
-- [ ] Campionare le geometrie in modo stabile per assegnare alle celle i comuni e calcolare aree; dichiarare come vengono gestiti bordi, isole e celle miste.
-- [ ] Generare `world.json` con soli dati base cartografici e indici stabili.
+- [x] Implementare griglia odd-r pointy-top in Python e JavaScript con indici row-major, vicini, poligoni, assegnazione punto-cella e spareggio deterministico sui bordi.
+- [x] Condividere fixture in `tests/fixtures/hex_cases.json`; verificare in entrambi i linguaggi centri, indici, vicini, vertici, round-trip e bordo.
+- [x] Confrontare raggio 5, 7.5 e 10 km sull'intero territorio e misurare celle, dimensioni JSON e gzip. Selezionato inizialmente 5 km: 22.140 slot (123 × 180), 5.221 celle italiane, 383.784 byte JSON e 11.028 byte gzip. A 7,5 km: 177.145 byte JSON / 7.396 gzip; a 10 km: 100.535 / 5.610.
+- [x] Proiettare i confini comunali e regionali ISTAT 2026 da EPSG:32632 a EPSG:3035; usare Natural Earth 1:10m, pubblico dominio, solo per classificare il contesto terrestre e acquatico esterno all'Italia.
+- [x] Calcolare area italiana per intersezione geometrica esatta e assegnare le regioni con sette campioni deterministici; usare intersezioni areali come fallback per le isole/sliver e documentare le celle miste costa-acqua.
+- [x] Generare `web/data/world.json` e il report comparativo locale `data/interim/world_resolution_report.json`; nessun valore di popolazione è stato assegnato alla griglia.
 
-**Uscita:** griglia continua su penisola e isole, nessun errore di proiezione visibile e test spaziali ripetibili.
+**Uscita — verificata:** griglia su penisola, isole e contesto circostante; 301.438,295 km² di superficie italiana secondo i confini generalizzati, con scarto di 0,0012 km² rispetto all'unione della fonte. In 317 celle nessuno dei sette campioni cade in una regione e si usa il fallback areale; in 2 celle la discrepanza fra layer regionali e comunali richiede il fallback al codice del comune. Quattro geometrie sorgente sono state riparate con `make_valid`. Il file rimane sotto il budget di 10 MB. La risoluzione di 5 km è una scelta iniziale basata sul budget, da rivalutare con il renderer della Fase 7.
 
 ### Fase 5 — Prima lente esagonale e controlli di conservazione
 
@@ -142,7 +142,7 @@ Aggiungere una fonte e una funzionalità per volta; ogni voce necessita di test,
 
 ## Prossimo passo concreto
 
-Le Fasi 1, 2 e 3 sono completate. Il prossimo passo è la **Fase 4**, implementando e confrontando la griglia odd-r e le risoluzioni previste; la griglia servirà inizialmente alla geografia, non a distribuire la popolazione comunale. Prima della Fase 5 resta da decidere se usare i dati ISTAT 2021 da griglia/sezioni come supporto spaziale per la stima 2026 (dopo aver chiarito i termini di riuso, verificato lo scarto di 187 persone nelle variabili e calibrato i totali) oppure mantenere la popolazione solo alla scala comunale finché non è disponibile una distribuzione più aggiornata.
+Le Fasi 1–4 sono completate. La griglia geografica è pronta, ma non contiene popolazione esagonale. Prima di implementare la lente population della Fase 5 va presa la decisione metodologica già aperta: usare i dati ISTAT 2021 come pesi spaziali per la stima 2026 (solo dopo aver chiarito i termini di riuso, verificato lo scarto di 187 persone nelle variabili e calibrato i totali), oppure mantenere i dati alla scala comunale finché non è disponibile una distribuzione più aggiornata.
 
 ## Registro di avanzamento
 
@@ -158,3 +158,4 @@ Le Fasi 1, 2 e 3 sono completate. Il prossimo passo è la **Fase 4**, implementa
 - 2026-12-07: verificato che la variazione di Castegnero e Nanto è successiva al riferimento POSAS e che griglia di popolazione e sezioni censuarie ISTAT disponibili sono del 2021; non è stata fatta alcuna ripartizione 2026 sulla griglia.
 - 2026-12-07: audit del servizio ISTAT della griglia 2021: 311.752 celle italiane, 171.295 abitate, totale 58.583.810; le fasce d'età e i sessi sommano a 58.583.623 (scarto 187). La griglia non ha codici comunali e il servizio consultato non dichiara una licenza specifica; nessuna decisione di downscaling è stata presa.
 - 2026-12-07: completata la Fase 3: cache e manifest SHA-256, catalogo fonti, interim JSONL gzip deterministico, comandi CLI e controlli di build. `pipeline.py all` è passato sugli archivi locali (4 fonti/file, 7.896 comuni, 805.392 record, 377 codici raccordati; totale 58.942.828); GeoJSON regionale e interim sono stati rigenerati e verificati. Tutti i 10 test Python passano. L'aggregazione esagonale resta rinviata.
+- 2026-12-07: completata la Fase 4: griglia odd-r in Python e JavaScript con fixture comuni; benchmark su raggi 5, 7,5 e 10 km; confini ISTAT da EPSG:32632 a EPSG:3035, area italiana per cella e classificazione di contesto con Natural Earth 5.1.1. Selezionato raggio iniziale 5 km (123 × 180 celle, 5.221 italiane, world.json 383.784 byte non compresso / 11.028 gzip); area sulle celle 301.438,295 km², con scarto 0,0012 km² dalla geometria di origine. 317 celle hanno usato il fallback areale senza campioni di regione e due il fallback al codice comunale per discrepanze fra layer. Quattro geometrie sorgente corrette con `make_valid`. Il rebuild è risultato deterministico. Nessun dato di popolazione è stato distribuito.

@@ -6,12 +6,12 @@ import io
 import urllib.error
 import urllib.request
 import zipfile
-from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from scripts.core.io import atomic_write_bytes, sha256_file
+from scripts.sources import Source
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -22,20 +22,6 @@ ISTAT_LICENSE_NOTE = (
     "Da verificare per il singolo file; il sito ISTAT indica in via generale "
     "CC BY 3.0 salvo diversa indicazione."
 )
-
-
-@dataclass(frozen=True)
-class Source:
-    id: str
-    title: str
-    homepage: str
-    filename: str
-    url: str
-    description: str
-    used_for: tuple[str, ...]
-    vintage: str
-    license: str = ISTAT_LICENSE_NOTE
-    publisher: str = "ISTAT"
 
 
 REMOTE_SOURCES = (
@@ -51,6 +37,8 @@ REMOTE_SOURCES = (
         ),
         used_for=("validazione comunale", "futura lente population"),
         vintage="2026-01-01",
+        license=ISTAT_LICENSE_NOTE,
+        publisher="ISTAT",
     ),
     Source(
         id="istat_municipal_boundaries_2026",
@@ -67,6 +55,8 @@ REMOTE_SOURCES = (
         description="Confini comunali ISTAT riferiti al 1° gennaio 2026.",
         used_for=("allineamento codici", "geometrie amministrative"),
         vintage="2026-01-01",
+        license=ISTAT_LICENSE_NOTE,
+        publisher="ISTAT",
     ),
     Source(
         id="istat_sardinia_code_crosswalk_2026",
@@ -87,6 +77,8 @@ REMOTE_SOURCES = (
         ),
         used_for=("ricodifica codici POSAS",),
         vintage="2026-01-01",
+        license=ISTAT_LICENSE_NOTE,
+        publisher="ISTAT",
     ),
 )
 
@@ -131,7 +123,9 @@ def _download(source: Source, destination: Path) -> None:
         with urllib.request.urlopen(request, timeout=90) as response:
             content = response.read()
     except urllib.error.URLError as error:
-        raise RuntimeError(f"download ISTAT non riuscito ({source.url}): {error}") from error
+        raise RuntimeError(
+            f"download fonte non riuscito ({source.id}, {source.url}): {error}"
+        ) from error
 
     try:
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
@@ -143,13 +137,17 @@ def _download(source: Source, destination: Path) -> None:
     atomic_write_bytes(destination, content)
 
 
-def fetch_sources(*, refresh: bool = False) -> dict[str, Any]:
-    """Fetch missing ISTAT archives and write the source catalog and local manifest."""
+def fetch_sources(
+    *,
+    refresh: bool = False,
+    additional_sources: tuple[Source, ...] = (),
+) -> dict[str, Any]:
+    """Fetch and verify source archives, then write the catalog and local manifest."""
     RAW_DIR.mkdir(parents=True, exist_ok=True)
     file_records: list[dict[str, Any]] = []
     catalog_sources: list[dict[str, Any]] = []
 
-    for source in REMOTE_SOURCES:
+    for source in (*REMOTE_SOURCES, *additional_sources):
         path = RAW_DIR / source.filename
         if refresh or not path.exists():
             _download(source, path)

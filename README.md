@@ -10,7 +10,7 @@ Il CSV include una nota finale sulla validazione dello stato civile; questa vari
 
 ### Generare i dati
 
-Richiede Python 3.10+ e la dipendenza `pyshp`:
+Richiede Python 3.10+ e le dipendenze in `requirements.txt` (`pyshp`, `pyproj`, `shapely`):
 
 ```bash
 python -m pip install -r requirements.txt
@@ -38,12 +38,15 @@ python scripts/pipeline.py list
 python scripts/pipeline.py fetch
 python scripts/pipeline.py process
 python scripts/pipeline.py build
+python scripts/pipeline.py world
 python scripts/pipeline.py check
 python scripts/pipeline.py all
 python scripts/pipeline.py serve
 ```
 
-`fetch` scarica e verifica gli archivi ISTAT in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `check` verifica hash, interim e riconciliazione del GeoJSON. `all` esegue l'intera sequenza; `fetch --refresh` forza il nuovo download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
+`fetch` scarica e verifica gli archivi ISTAT e Natural Earth in `data/raw/`, aggiornando `data/sources.json` e il manifest locale `data/raw/manifest.json`. `process` genera un interim deterministico JSON Lines compresso con i codici comunali vigenti al 1° gennaio 2026; `build` mantiene la build regionale dell'MVP; `world` confronta le risoluzioni e genera `web/data/world.json`; `check` verifica hash, interim e output. `all` esegue l'intera sequenza; `fetch --refresh` forza i download. Raw e interim sono ignorati da Git. Per il solo controllo comunale si può anche eseguire `python scripts/check_municipal_population.py`.
+
+La griglia odd-r iniziale usa esagoni pointy-top con raggio di 5 km, proiezione EPSG:3035 e indici row-major. La Fase 4 ha confrontato anche 7,5 e 10 km: il mondo generato contiene 123 × 180 celle, di cui 5.221 intersecano territorio italiano, e pesa circa 384 kB non compresso. La geometria combina l'area comunale ISTAT con terra/acqua di contesto da Natural Earth 1:10m. Questa griglia è una base geografica: non contiene ancora valori di popolazione per esagono.
 
 ISTAT rende disponibile un servizio interrogabile della griglia di popolazione da 1 km² e sezioni censuarie con dati del censimento 2021; non sono osservazioni della popolazione stimata 2026. La griglia non contiene codici comunali, quindi richiede un overlay geometrico per ricavare pesi comunali. Inoltre i metadati del servizio non dichiarano una licenza specifica: verificarne i termini prima di redistribuire dati derivati. Nessun dato comunale è attualmente ripartito sugli esagoni.
 
@@ -55,6 +58,7 @@ ISTAT rende disponibile un servizio interrogabile della griglia di popolazione d
 - [ISTAT — Popolazione su griglia regolare, censimento 2021](https://www.istat.it/notizia/statistiche-sulla-popolazione-per-griglia-regolare/)
 - [ISTAT — Servizio dati della griglia censuaria 2021](https://geoportale.istat.it/server/rest/services/Griglia/GrigliaCensPop2021_1kmq_Ind/MapServer)
 - [ISTAT — Basi territoriali e variabili censuarie](https://www.istat.it/notizia/basi-territoriali-e-variabili-censuarie/)
+- [Natural Earth — Poligoni terrestri 1:10m](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) (pubblico dominio; usato solo per il contesto terra/acqua)
 
 Verificare le condizioni di licenza/riutilizzo indicate dai rispettivi produttori prima di redistribuire i dati. Consultare [ROADMAP.md](ROADMAP.md) per stato, limiti e prossimi passi.
 

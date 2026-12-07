@@ -17,7 +17,7 @@ Questo documento definisce l'interfaccia tra pipeline Python e browser. Gli outp
 - **Contesto estero:** San Marino, Città del Vaticano e territori degli Stati confinanti possono essere disegnati come terra di contesto, ma non ricevono indicatori italiani né sono conteggiati nei totali italiani.
 - **Perimetro di studio:** le regioni ISTAT sono l'unità amministrativa superiore; il codice regionale è conservato come stringa.
 - **CRS di calcolo e mappa:** ETRS89 / LAEA Europe, `EPSG:3035`, coordinate metriche con asse X est/e asse Y nord. La pipeline usa sempre ordine degli assi esplicito (`always_xy`) quando trasforma lon/lat.
-- **Coordinate browser:** coordinate proiettate espresse in chilometri rispetto a un'origine salvata nei dati; origine in alto a sinistra e Y crescente verso il basso. Solo export geografici come GeoJSON usano `EPSG:4326` lon/lat.
+- **Coordinate browser:** coordinate proiettate espresse in chilometri rispetto al centro della cella `row=0, col=0`, indicato da `origin_m`; X cresce verso est e Y di griglia verso il basso. Per convertire una coordinata locale in metri proiettati: `easting = origin_m.easting + x_km * 1000`, `northing = origin_m.northing - y_km * 1000`. Solo export geografici come GeoJSON usano `EPSG:4326` lon/lat.
 - Nessun calcolo di area, distanza, densità o aggregazione spaziale viene eseguito direttamente in gradi geografici.
 
 ## 3. Griglia
@@ -31,8 +31,9 @@ y_center = 1.5 * radius_km * row
 ```
 
 - `radius_km` è la distanza dal centro al vertice, non il diametro né la distanza tra centri.
-- Il raggio **non è ancora fissato**: nella Fase 4 saranno confrontati 5, 7.5 e 10 km e scelto il livello che offre dettaglio utile senza rendere i dati e il rendering troppo pesanti.
+- Il raggio di riferimento iniziale è **5 km**. La pipeline confronta 5, 7.5 e 10 km sull'intera copertura; la scelta di 5 km è provvisoria e basata sul budget: `world.json` occupa 383.784 byte non compresso, molto meno dei 10 MB disponibili. La leggibilità sarà rivalutata quando il renderer esagonale sarà implementato.
 - La griglia Python e quella JavaScript devono condividere gli stessi fixture di test: centri, indici, vicini, celle ai limiti e casi di arrotondamento.
+- `origin_m` è il centro proiettato della prima cella. In EPSG:3035 il nord geografico ha northing crescente, quindi le righe successive usano `northing = origin_m.northing - 1.5 * radius_km * row * 1000`.
 - Una versione del contratto identifica una sola disposizione e un solo algoritmo di assegnazione spaziale; ogni cambio incompatibile richiede l'aumento della versione.
 
 ## 4. `world.json`
@@ -52,6 +53,7 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
     "cols": 1,
     "rows": 1
   },
+  "sources": ["istat_municipal_boundaries_2026", "natural_earth_land_10m"],
   "regions": [],
   "owner_region": [-3],
   "land_area_km2": [0.0],
@@ -59,16 +61,19 @@ Il file contiene la griglia e gli attributi fisici/amministrativi di base. Tutti
   "elevation_m": [null],
   "cover": [0],
   "tables": {
-    "water": [{"id": 0, "name": "land"}],
+    "water": [{"id": 0, "name": "land"}, {"id": 1, "name": "water"}],
     "cover": [{"id": 0, "name": "unknown"}]
   }
 }
 ```
 
 - `owner_region`: `-3` non classificato/copertura mancante; `-2` terra estera di contesto; `-1` acqua; `>= 0` indice di `regions`. La pipeline non deve trasformare dati mancanti in acqua o terra.
-- Per le celle con terra italiana, la regione è assegnata con campionamento geometrico deterministico (centro più sei punti interni); vince la maggioranza, i pareggi favoriscono il punto centrale e poi il codice ISTAT minore.
-- `land_area_km2` è la superficie effettiva di territorio italiano nella cella, non l'area dell'esagono intero. Vale `0` per celle senza territorio italiano.
-- `water` è un ID di `tables.water`; `cover` è un ID di `tables.cover`. Le tabelle espongono il significato e la regola di classificazione di ogni ID.
+- Per le celle con terra italiana, la regione è assegnata con campionamento deterministico: centro più sei punti a metà raggio, uno per ciascuna direzione. Vince il codice più frequente tra i campioni che ricadono in una regione; i pareggi favoriscono il campione centrale e poi il codice ISTAT minore. Se nessun campione ricade in una regione, si usa la regione con la maggiore intersezione areale; se i confini regionali generalizzati non coprono una piccola porzione comunale, si usa il codice regionale del comune con la maggiore intersezione.
+- `land_area_km2` è la superficie italiana nella cella secondo i confini comunali generalizzati ISTAT, non l'area dell'esagono intero. Vale `0` per celle senza territorio italiano.
+- `land_area_km2` deriva dall'intersezione geometrica in EPSG:3035 fra l'esagono e l'unione dei confini comunali ISTAT; è serializzata al metro quadrato. La precisione numerica non implica accuratezza territoriale al metro: resta quella delle geometrie generalizzate della fonte.
+- `owner_region`: per una cella che interseca territorio italiano prevale sempre la regione italiana, anche se la cella è mista costa/acqua. Per le altre celle, la maggioranza dei sette campioni determina `-2` (terra estera di contesto) o `-1` (acqua).
+- `water` è un ID di `tables.water`: `0` significa terra, `1` acqua. La classificazione usa la maggioranza degli stessi sette campioni e i poligoni di terra Natural Earth 1:10m. È un contesto cartografico generalizzato, non una classificazione idrografica; laghi, fiumi e coste più dettagliati sono rinviati alla Fase 6. `cover` è un ID di `tables.cover`.
+- `sources` cita gli ID in `sources.json` che definiscono le geometrie amministrative italiane e il contesto terra/acqua.
 - `water` può essere `null` se la copertura è sconosciuta; `0` e gli altri ID restano categorie definite dalla tabella.
 - `elevation_m` è opzionale e `null` se la fonte non fornisce copertura sufficiente.
 - Campi di nuovi temi non vanno aggiunti senza aggiornare questo contratto e i controlli automatici.
@@ -143,4 +148,4 @@ La futura pipeline `check` deve almeno verificare:
 6. La stessa versione di input genera lo stesso contenuto statistico e geometrico; i timestamp dei manifest sono metadati e non devono rendere casuali i JSON della mappa.
 7. Baseline di dimensione proposta per la prima griglia: `world.json` + lenti ≤ 10 MB non compressi; Fase 4 misura anche gzip e caricamento reale, e può rivedere il target motivandolo.
 
-Questi contratti sono una specifica iniziale; la scelta della risoluzione e il metodo di popolazione vengono confermati soltanto dopo le verifiche di Fase 2 e Fase 4.
+La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. I dati ISTAT 2021 non sono stati usati per distribuire la popolazione: la scelta metodologica resta aperta per la Fase 5.

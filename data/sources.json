@@ -67,6 +67,27 @@
       ]
     },
     {
+      "id": "natural_earth_land_10m",
+      "title": "Land polygons, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/",
+      "license": "Pubblico dominio",
+      "description": "Poligoni terrestri Natural Earth 5.1.1, usati per distinguere il contesto terrestre estero dall'acqua attorno all'Italia.",
+      "used_for": [
+        "classificazione terra/acqua di contesto"
+      ],
+      "vintage": "5.1.1",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_land.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_physical/ne_10m_land.zip",
+          "retrieved": "2026-12-07T10:49:04Z",
+          "sha256": "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc",
+          "bytes": 3269070
+        }
+      ]
+    },
+    {
       "id": "istat_posas_regional_2026",
       "title": "Popolazione residente regionale per età e sesso, stima 2026",
       "publisher": "ISTAT",

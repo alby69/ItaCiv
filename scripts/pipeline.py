@@ -17,6 +17,12 @@ from scripts.build.municipal_population import (
     build_interim_population,
     validate_interim_population,
 )
+from scripts.build.world import (
+    DEFAULT_RESOLUTION_REPORT,
+    DEFAULT_WORLD,
+    build_world,
+    validate_world,
+)
 from scripts.build_population_geojson import (
     DEFAULT_BOUNDARIES,
     DEFAULT_CSV,
@@ -35,6 +41,7 @@ from scripts.sources.istat import (
     ROOT,
     fetch_sources,
 )
+from scripts.sources.natural_earth import NATURAL_EARTH_LAND
 
 
 DEFAULT_REPORT = ROOT / "data/interim/population_validation_2026.json"
@@ -88,8 +95,8 @@ def _check_manifest() -> None:
 
 
 def command_list() -> None:
-    print("Fonti ISTAT configurate:")
-    for source in REMOTE_SOURCES:
+    print("Fonti configurate:")
+    for source in (*REMOTE_SOURCES, NATURAL_EARTH_LAND):
         path = RAW_DIR / source.filename
         state = "presente" if path.is_file() else "da scaricare"
         print(f"- {source.id}: {source.filename} ({state})")
@@ -101,7 +108,10 @@ def command_list() -> None:
 
 
 def command_fetch(*, refresh: bool = False) -> None:
-    manifest = fetch_sources(refresh=refresh)
+    manifest = fetch_sources(
+        refresh=refresh,
+        additional_sources=(NATURAL_EARTH_LAND,),
+    )
     print(f"Scaricati/verificati {len(manifest['files'])} file.")
     print(f"Catalogo aggiornato: {ROOT / 'data/sources.json'}")
     print(f"Manifest locale: {MANIFEST_PATH}")
@@ -128,6 +138,20 @@ def command_build() -> None:
     print(f"GeoJSON regionale generato: {DEFAULT_GEOJSON}")
 
 
+def command_world() -> None:
+    report = build_world()
+    print(f"Mondo esagonale generato: {DEFAULT_WORLD}")
+    print(f"Confronto risoluzioni: {DEFAULT_RESOLUTION_REPORT}")
+    print(f"Raggio selezionato: {report['selected_radius_km']:g} km")
+    for resolution in report["resolutions"]:
+        print(
+            f"- r={resolution['radius_km']:g} km: "
+            f"{resolution['cols']} × {resolution['rows']} celle, "
+            f"{resolution['italian_cells']:,} celle italiane, "
+            f"{resolution['json_bytes']:,} byte JSON."
+        )
+
+
 def command_check() -> None:
     _check_manifest()
     if not DEFAULT_INTERIM.is_file():
@@ -135,8 +159,12 @@ def command_check() -> None:
     report = validate_interim_population(DEFAULT_INTERIM)
     if not DEFAULT_GEOJSON.is_file():
         raise ValueError("GeoJSON regionale assente: eseguire prima `pipeline.py build`")
+    if not DEFAULT_WORLD.is_file():
+        raise ValueError("world.json assente: eseguire prima `pipeline.py world`")
 
     collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
+    world = json.loads(DEFAULT_WORLD.read_text(encoding="utf-8"))
+    validate_world(world)
     features = collection.get("features", [])
     regional_data = load_population_csv(DEFAULT_CSV)
     expected_population = sum(row["total"][2] for row in regional_data.values())
@@ -148,13 +176,14 @@ def command_check() -> None:
     if report.national_population != expected_population:
         raise ValueError("interim comunale non riconciliato con la popolazione regionale")
     _print_report(report, include_crosswalk_count=False)
-    print("OK: manifest, interim comunale e GeoJSON regionale verificati.")
+    print("OK: manifest, interim, GeoJSON regionale e world.json verificati.")
 
 
 def command_all(*, refresh: bool = False) -> None:
     command_fetch(refresh=refresh)
     command_process()
     command_build()
+    command_world()
     command_check()
 
 
@@ -176,8 +205,12 @@ def main() -> None:
     fetch_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     subparsers.add_parser("process", help="valida e normalizza i dati comunali")
     subparsers.add_parser("build", help="genera la mappa regionale esistente")
-    subparsers.add_parser("check", help="verifica manifest, interim e output regionale")
-    all_parser = subparsers.add_parser("all", help="esegue fetch, process, build e check")
+    subparsers.add_parser("world", help="genera e confronta la griglia esagonale")
+    subparsers.add_parser("check", help="verifica manifest e output della pipeline")
+    all_parser = subparsers.add_parser(
+        "all",
+        help="esegue fetch, process, build, world e check",
+    )
     all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
     serve_parser.add_argument("--host", default="127.0.0.1")
@@ -193,6 +226,8 @@ def main() -> None:
             command_process()
         elif args.command == "build":
             command_build()
+        elif args.command == "world":
+            command_world()
         elif args.command == "check":
             command_check()
         elif args.command == "all":
