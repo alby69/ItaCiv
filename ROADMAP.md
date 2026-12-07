@@ -104,7 +104,7 @@ Il progetto in `data/usaciv/` è stato esaminato come riferimento architetturale
 - [x] Documentare i codici delle 11 classi WorldCover, la licenza CC BY 4.0 e l'attribuzione richiesta.
 - [x] Integrare laghi, bacini e corsi d'acqua Natural Earth 1:10m come layer WGS84 separato, ritagliato sul perimetro della mappa e attivabile anche nella vista regionale; deduplicare gli elementi identici e legare il file alle geometrie esagonali con SHA-256.
 - [ ] Valutare ulteriori dettagli costieri e regole per lagune/isolotti senza confonderli con la classificazione terra/acqua generalizzata; completare le scelte di visualizzazione dell'uso del suolo.
-- [ ] Valutare strade e ferrovie da fonti riutilizzabili (es. OSM); aggiungerle come layer opzionali con data di estrazione e attribuzione richiesta.
+- [x] Integrare strade e ferrovie come layer facoltativi da Natural Earth 1:10m (vintage 5.1.1), invece di OSM: la generalizzazione è coerente con la scala nazionale della mappa e i dati sono di pubblico dominio. Registrare URL, hash e data di acquisizione nel manifest e nel GeoJSON; mostrare produttore e data nell'interfaccia. Limitare l'uso al contesto cartografico e non includere le rotte traghetto come strade.
 - [ ] Controllare che le semplificazioni non cancellino isole, coste strette, lagune e aree montane.
 
 **Uscita:** vista terreno leggibile, con geometrie coerenti e attribuzioni presenti.
@@ -148,7 +148,7 @@ Aggiungere una fonte e una funzionalità per volta; ogni voce necessita di test,
 
 ## Prossimo passo concreto
 
-Le Fasi 1–5 sono completate; la Fase 6 è in corso. Elevazione Copernicus GLO-90, classi ESA WorldCover e layer idrografici Natural Earth sono integrati nel prototipo web. Il prossimo passo è valutare fonti riutilizzabili per strade e ferrovie, quindi misurare qualità e leggibilità dei dettagli costieri. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
+Le Fasi 1–5 sono completate; la Fase 6 è in corso. Elevazione Copernicus GLO-90, classi ESA WorldCover, idrografia e trasporti Natural Earth sono integrati nel prototipo web. Il prossimo passo è verificare che la generalizzazione non perda coste strette, lagune, isolotti e rilievi; poi si potrà iniziare la migrazione incrementale a Canvas della Fase 7. La griglia 2021 non è una misura 2026: il suo uso come peso è dichiarato e calibrato ai totali POSAS.
 
 ## Registro di avanzamento
 
@@ -171,3 +171,4 @@ Le Fasi 1–5 sono completate; la Fase 6 è in corso. Elevazione Copernicus GLO-
 - 2026-12-07: aggiunto il prototipo browser per visualizzare gli esagoni e alternare copertura del suolo, quota, contesto terra/acqua e quattro lenti demografiche; la vista regionale ISTAT resta disponibile. Il builder produce 5.221 poligoni GeoJSON WGS84 con hash legato a `world.json`; geometrie e lenti sono controllate da `pipeline check`. Tutti i 39 test Python passano, i 5 test JavaScript passano e i poligoni generati risultano validi.
 - 2026-12-07: integrati i quattro archivi Natural Earth 1:10m per laghi, fiumi e supplementi europei nella cache, nel catalogo e nel manifest. Il builder genera `web/data/hydro.geojson` in WGS84, ritagliato al perimetro esagonale con margine di 0,75°, hashato rispetto a `hexes.geojson` e validato per geometria e presenza dei due tipi; l'output attuale contiene 127 elementi (41 laghi/bacini e 86 fiumi/assi lacustri). Il browser offre un interruttore dei layer nella vista esagonale e regionale. I supplementi europei sono selettivi e il layer non è un inventario idrografico esaustivo.
 - 2026-12-07: verificati `pipeline hydro` e `pipeline check`; 44 test Python e 5 test JavaScript passano, `node --check` e `git diff --check` sono puliti. Pylance non segnala diagnostiche nei file Python aggiornati.
+- 2026-12-07: aggiunti i layer facoltativi Natural Earth 1:10m di strade e ferrovie, ritagliati sullo stesso perimetro dei dati idrografici. Per coerenza con la scala nazionale è stata preferita la rete generalizzata Natural Earth a OSM ad alto dettaglio; il layer non è esaustivo, esclude rotte traghetto e riporta attribuzione e data di acquisizione, con hash e URL nel file e nel manifest. Il build produce 1.971 elementi (1.035 strade, 936 ferrovie; circa 3,06 MB) e `pipeline check` confronta la provenienza con gli archivi correnti. 48 test Python e 5 JavaScript passano; sintassi JS valida e nessuna diagnostica Pylance nei file Python aggiornati.

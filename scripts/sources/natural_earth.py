@@ -104,3 +104,43 @@ NATURAL_EARTH_WATER_SOURCES = (
     NATURAL_EARTH_RIVERS,
     NATURAL_EARTH_RIVERS_EUROPE,
 )
+
+NATURAL_EARTH_ROADS = Source(
+    id="natural_earth_roads_10m",
+    title="Major roads, 1:10m",
+    publisher="Natural Earth",
+    homepage="https://www.naturalearthdata.com/downloads/10m-cultural-vectors/roads/",
+    filename="ne_10m_roads.zip",
+    url="https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_roads.zip",
+    description=(
+        "Tracciati stradali generalizzati per la cartografia di contesto; "
+        "non rappresentano una rete stradale completa o aggiornata in tempo reale."
+    ),
+    used_for=("layer cartografico facoltativo di strade principali",),
+    vintage="5.1.1",
+    license="Pubblico dominio",
+)
+
+NATURAL_EARTH_RAILROADS = Source(
+    id="natural_earth_railroads_10m",
+    title="Railroads, 1:10m",
+    publisher="Natural Earth",
+    homepage=(
+        "https://www.naturalearthdata.com/downloads/"
+        "10m-cultural-vectors/railroads/"
+    ),
+    filename="ne_10m_railroads.zip",
+    url="https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_railroads.zip",
+    description=(
+        "Tracciati ferroviari generalizzati per la cartografia di contesto; "
+        "non rappresentano un inventario completo o aggiornato in tempo reale."
+    ),
+    used_for=("layer cartografico facoltativo di ferrovie",),
+    vintage="5.1.1",
+    license="Pubblico dominio",
+)
+
+NATURAL_EARTH_TRANSPORT_SOURCES = (
+    NATURAL_EARTH_ROADS,
+    NATURAL_EARTH_RAILROADS,
+)

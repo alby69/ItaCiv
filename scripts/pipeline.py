@@ -33,6 +33,12 @@ from scripts.build.hydro import (
     build_hydro_geojson,
     validate_hydro_collection,
 )
+from scripts.build.transport import (
+    DEFAULT_OUTPUT as DEFAULT_TRANSPORT,
+    build_transport_geojson,
+    read_transport_source_files,
+    validate_transport_collection,
+)
 from scripts.build.population_lenses import (
     DEFAULT_OUTPUT as DEFAULT_LENSES,
     DEFAULT_REPORT as DEFAULT_LENSES_REPORT,
@@ -60,6 +66,7 @@ from scripts.sources.istat import (
 )
 from scripts.sources.natural_earth import (
     NATURAL_EARTH_LAND,
+    NATURAL_EARTH_TRANSPORT_SOURCES,
     NATURAL_EARTH_WATER_SOURCES,
 )
 from scripts.sources.copernicus_dem import (
@@ -137,6 +144,7 @@ def command_list() -> None:
         *REMOTE_SOURCES,
         NATURAL_EARTH_LAND,
         *NATURAL_EARTH_WATER_SOURCES,
+        *NATURAL_EARTH_TRANSPORT_SOURCES,
     ):
         path = RAW_DIR / source.filename
         state = "presente" if path.is_file() else "da scaricare"
@@ -194,6 +202,7 @@ def command_fetch(*, refresh: bool = False) -> None:
         additional_sources=(
             NATURAL_EARTH_LAND,
             *NATURAL_EARTH_WATER_SOURCES,
+            *NATURAL_EARTH_TRANSPORT_SOURCES,
         ),
     )
     grid_provenance = fetch_population_grid(refresh=refresh)
@@ -394,6 +403,15 @@ def command_hydro() -> None:
     )
 
 
+def command_transport() -> None:
+    report = build_transport_geojson()
+    print(
+        f"Layer stradale/ferroviario generato: {DEFAULT_TRANSPORT} "
+        f"({report['features']:,} elementi; {report['roads']:,} strade, "
+        f"{report['rail']:,} ferrovie; {report['bytes']:,} byte).".replace(",", ".")
+    )
+
+
 def command_check() -> None:
     _check_manifest()
     if not DEFAULT_INTERIM.is_file():
@@ -411,12 +429,17 @@ def command_check() -> None:
         )
     if not DEFAULT_HYDRO.is_file():
         raise ValueError("hydro.geojson assente: eseguire prima `pipeline.py hydro`")
+    if not DEFAULT_TRANSPORT.is_file():
+        raise ValueError(
+            "transport.geojson assente: eseguire prima `pipeline.py transport`"
+        )
 
     collection = json.loads(DEFAULT_GEOJSON.read_text(encoding="utf-8"))
     world = json.loads(DEFAULT_WORLD.read_text(encoding="utf-8"))
     lenses = json.loads(DEFAULT_LENSES.read_text(encoding="utf-8"))
     hex_collection = json.loads(DEFAULT_HEX_GEOJSON.read_text(encoding="utf-8"))
     hydro_collection = json.loads(DEFAULT_HYDRO.read_text(encoding="utf-8"))
+    transport_collection = json.loads(DEFAULT_TRANSPORT.read_text(encoding="utf-8"))
     validate_world(world)
     validate_population_grid(DEFAULT_POPULATION_GRID)
     world_sha256 = sha256_file(DEFAULT_WORLD)
@@ -425,6 +448,11 @@ def command_check() -> None:
     validate_hydro_collection(
         hydro_collection,
         sha256_file(DEFAULT_HEX_GEOJSON),
+    )
+    validate_transport_collection(
+        transport_collection,
+        sha256_file(DEFAULT_HEX_GEOJSON),
+        read_transport_source_files(),
     )
     features = collection.get("features", [])
     regional_data = load_population_csv(DEFAULT_CSV)
@@ -449,7 +477,7 @@ def command_check() -> None:
     _print_report(report, include_crosswalk_count=False)
     print(
         "OK: manifest, interim, GeoJSON regionale, world.json, lenti esagonali "
-        "e geometrie/layer idrografico per la mappa verificati."
+        "e geometrie/layer cartografici per la mappa verificati."
     )
 
 
@@ -460,6 +488,7 @@ def command_all(*, refresh: bool = False) -> None:
     command_world()
     command_lenses()
     command_hydro()
+    command_transport()
     command_check()
 
 
@@ -487,10 +516,14 @@ def main() -> None:
     subparsers.add_parser("world", help="genera e confronta la griglia esagonale")
     subparsers.add_parser("lenses", help="genera le lenti di popolazione esagonali")
     subparsers.add_parser("hydro", help="genera i layer Natural Earth di laghi e fiumi")
+    subparsers.add_parser(
+        "transport",
+        help="genera i layer Natural Earth di strade principali e ferrovie",
+    )
     subparsers.add_parser("check", help="verifica manifest e output della pipeline")
     all_parser = subparsers.add_parser(
         "all",
-        help="esegue fetch, process, build, world, lenses, hydro e check",
+        help="esegue fetch, process, build, world, lenses, hydro, transport e check",
     )
     all_parser.add_argument("--refresh", action="store_true", help="riscarica gli archivi")
     serve_parser = subparsers.add_parser("serve", help="serve la mappa web in locale")
@@ -513,6 +546,8 @@ def main() -> None:
             command_lenses()
         elif args.command == "hydro":
             command_hydro()
+        elif args.command == "transport":
+            command_transport()
         elif args.command == "check":
             command_check()
         elif args.command == "all":

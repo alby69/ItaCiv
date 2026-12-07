@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +13,11 @@ from shapely.geometry import box, mapping, shape
 from shapely.geometry.base import BaseGeometry
 
 from scripts.build.hex_geojson import DEFAULT_OUTPUT as DEFAULT_HEX_GEOJSON
-from scripts.build.world import _read_shapefile
+from scripts.build.natural_earth_overlay import (
+    clip_bounds_from_geojson,
+    read_layer,
+)
 from scripts.core.io import atomic_write_bytes, sha256_file
-from scripts.sources import Source
 from scripts.sources.natural_earth import (
     NATURAL_EARTH_LAKES,
     NATURAL_EARTH_LAKES_EUROPE,
@@ -39,56 +41,10 @@ _ALLOWED_GEOMETRY_TYPES = {
 }
 
 
-def _read_layer(
-    archive_path: Path,
-    source: Source,
-    kind: str,
-) -> tuple[str, str, list[tuple[dict[str, Any], BaseGeometry]]]:
-    try:
-        with zipfile.ZipFile(archive_path) as archive:
-            members = sorted(
-                member
-                for member in archive.namelist()
-                if member.lower().endswith(".shp")
-            )
-            if len(members) != 1:
-                raise ValueError(
-                    f"{archive_path}: atteso un solo shapefile, trovati {len(members)}"
-                )
-            records = list(_read_shapefile(archive, members[0][:-4]))
-    except zipfile.BadZipFile as error:
-        raise ValueError(f"{archive_path}: archivio ZIP non valido") from error
-    return source.id, kind, records
-
-
-def _clip_bounds(hexes: dict[str, Any]) -> tuple[float, float, float, float]:
-    if (
-        not isinstance(hexes, dict)
-        or hexes.get("type") != "FeatureCollection"
-        or not isinstance(hexes.get("features"), list)
-        or not hexes["features"]
-    ):
-        raise ValueError("hexes.geojson: FeatureCollection vuota o non valida")
-    bounds = [
-        shape(feature["geometry"]).bounds
-        for feature in hexes["features"]
-        if isinstance(feature, dict) and isinstance(feature.get("geometry"), dict)
-    ]
-    if len(bounds) != len(hexes["features"]):
-        raise ValueError("hexes.geojson: geometria esagonale non valida")
-    min_x = min(bound[0] for bound in bounds) - CLIP_MARGIN_DEGREES
-    min_y = min(bound[1] for bound in bounds) - CLIP_MARGIN_DEGREES
-    max_x = max(bound[2] for bound in bounds) + CLIP_MARGIN_DEGREES
-    max_y = max(bound[3] for bound in bounds) + CLIP_MARGIN_DEGREES
-    if any(not math.isfinite(value) for value in (min_x, min_y, max_x, max_y)):
-        raise ValueError("hexes.geojson: estensione geografica non valida")
-    return min_x, min_y, max_x, max_y
-
-
 def build_hydro_collection(
     clip_bounds: tuple[float, float, float, float],
-    layer_records: list[
-        tuple[str, str, list[tuple[dict[str, Any], BaseGeometry]]]
+    layer_records: Iterable[
+        tuple[str, str, Iterable[tuple[dict[str, Any], BaseGeometry]]]
     ],
     hexes_sha256: str,
 ) -> dict[str, Any]:
@@ -118,6 +74,14 @@ def build_hydro_collection(
                 geometry = make_valid(geometry)
                 if geometry.is_empty or not geometry.is_valid:
                     raise ValueError(f"{source_id}: geometria sorgente non valida")
+            min_x, min_y, max_x, max_y = geometry.bounds
+            if (
+                max_x < clip_bounds[0]
+                or min_x > clip_bounds[2]
+                or max_y < clip_bounds[1]
+                or min_y > clip_bounds[3]
+            ):
+                continue
             if not geometry.intersects(clip):
                 continue
             clipped = geometry.intersection(clip)
@@ -264,9 +228,13 @@ def build_hydro_geojson(
     output_path: Path = DEFAULT_OUTPUT,
 ) -> dict[str, int]:
     hexes = json.loads(hexes_path.read_text(encoding="utf-8"))
-    clip_bounds = _clip_bounds(hexes)
+    clip_bounds = clip_bounds_from_geojson(hexes, CLIP_MARGIN_DEGREES)
     layer_records = [
-        _read_layer(RAW_DIR / source.filename, source, kind)
+        (
+            source.id,
+            kind,
+            read_layer(RAW_DIR / source.filename, source),
+        )
         for sources, kind in (
             (LAKE_SOURCES, "lake"),
             (RIVER_SOURCES, "river"),

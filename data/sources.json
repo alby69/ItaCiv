@@ -172,6 +172,48 @@
       ]
     },
     {
+      "id": "natural_earth_roads_10m",
+      "title": "Major roads, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/roads/",
+      "license": "Pubblico dominio",
+      "description": "Tracciati stradali generalizzati per la cartografia di contesto; non rappresentano una rete stradale completa o aggiornata in tempo reale.",
+      "used_for": [
+        "layer cartografico facoltativo di strade principali"
+      ],
+      "vintage": "5.1.1",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_roads.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_roads.zip",
+          "retrieved": "2026-12-07T13:27:44Z",
+          "sha256": "880b235383a1e1ccf33f4ea6f82b6755a2ffbce07e3974e412b43e88fe954ae9",
+          "bytes": 9075919
+        }
+      ]
+    },
+    {
+      "id": "natural_earth_railroads_10m",
+      "title": "Railroads, 1:10m",
+      "publisher": "Natural Earth",
+      "homepage": "https://www.naturalearthdata.com/downloads/10m-cultural-vectors/railroads/",
+      "license": "Pubblico dominio",
+      "description": "Tracciati ferroviari generalizzati per la cartografia di contesto; non rappresentano un inventario completo o aggiornato in tempo reale.",
+      "used_for": [
+        "layer cartografico facoltativo di ferrovie"
+      ],
+      "vintage": "5.1.1",
+      "files": [
+        {
+          "file": "data/raw/ne_10m_railroads.zip",
+          "url": "https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_railroads.zip",
+          "retrieved": "2026-12-07T13:27:46Z",
+          "sha256": "0bce64d1bb7ce1178810f0a341322b0459acb0689a61016259ef38f75abed0a4",
+          "bytes": 15116579
+        }
+      ]
+    },
+    {
       "id": "istat_posas_regional_2026",
       "title": "Popolazione residente regionale per età e sesso, stima 2026",
       "publisher": "ISTAT",

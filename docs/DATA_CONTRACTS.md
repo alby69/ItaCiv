@@ -117,6 +117,14 @@ L'assegnazione regionale serve per contorni, selezione e controlli. Non sostitui
 - Natural Earth 1:10m è generalizzato; i supplementi europei basati su CCM 2.1 (2008) comprendono elementi selezionati. Il layer è solo contesto cartografico, non un inventario idrografico esaustivo né un dato di portata o qualità dell'acqua.
 - `python -m scripts.pipeline hydro` rigenera il file dopo `fetch` e `lenses`; `python -m scripts.pipeline all` esegue l'intera sequenza.
 
+### `transport.geojson` per strade e ferrovie
+
+- Il progetto usa le geometrie Natural Earth 1:10m (vintage 5.1.1) ritagliate al rettangolo geografico di `hexes.geojson` con margine di 0,75 gradi. È stata scelta questa fonte generalizzata e di pubblico dominio invece di scaricare una rete OSM di maggior dettaglio, che suggerirebbe una completezza incompatibile con la scala della griglia.
+- Il documento è una `FeatureCollection` WGS84 con `version`, `hexes_sha256`, `clip_bounds`, gli ID `sources`, `source_files`, `attribution` e le feature. Ogni `source_files` contiene percorso, URL, data/ora di acquisizione, SHA-256 e byte; il browser mostra l'attribuzione Natural Earth e la data di acquisizione quando il layer è attivo.
+- Ogni feature ha `kind` (`road` o `rail`), `source_id`, `name`, `feature_class` e `scale_rank`; le geometrie sono `LineString` o `MultiLineString`. I duplicati geometrici identici per tipo sono emessi una sola volta. Le rotte classificate `Ferry` sono escluse dal layer stradale.
+- Le linee sono un contesto cartografico generalizzato, non una rete completa, aggiornata in tempo reale o adatta a navigazione/analisi di accessibilità. La fonte Natural Earth è di pubblico dominio; l'attribuzione mostrata identifica comunque il produttore.
+- `python -m scripts.pipeline transport` genera il file dopo `fetch` e `lenses`; `pipeline check` confronta hash e metadati incorporati con i file sorgente correnti.
+
 ## 5. `lenses.json`
 
 ```json
@@ -194,5 +202,6 @@ La futura pipeline `check` deve almeno verificare:
 6. La stessa versione di input genera lo stesso contenuto statistico e geometrico; i timestamp dei manifest sono metadati e non devono rendere casuali i JSON della mappa.
 7. Baseline di dimensione proposta per la prima griglia: `world.json` + lenti ≤ 10 MB non compressi; Fase 4 misura anche gzip e caricamento reale, e può rivedere il target motivandolo.
 8. `hydro.geojson` deve riferirsi all'hash corrente di `hexes.geojson`, contenere geometrie WGS84 valide entro il ritaglio e includere almeno un elemento per ogni tipo dichiarato.
+9. `transport.geojson` deve riferirsi all'hash corrente di `hexes.geojson`, contenere geometrie WGS84 valide entro il ritaglio e riconciliare hash, URL e data di acquisizione con il manifest corrente.
 
 La Fase 4 ha generato `web/data/world.json` con raggio iniziale di 5 km. La Fase 5 genera `web/data/lenses.json` usando la griglia ISTAT 2021 esclusivamente come profilo spaziale calibrato ai totali POSAS 2026; il report locale registra le celle non assegnate e i fallback. `world.json` e `lenses.json` occupano insieme circa 1,67 MB non compressi, entro il budget iniziale di 10 MB.

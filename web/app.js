@@ -20,6 +20,11 @@
   const decimalFormat = new Intl.NumberFormat("it-IT", {
     maximumFractionDigits: 1,
   });
+  const extractionDateFormat = new Intl.DateTimeFormat("it-IT", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  });
   const percentFormat = new Intl.NumberFormat("it-IT", {
     style: "percent",
     maximumFractionDigits: 1,
@@ -29,11 +34,13 @@
   const viewSelect = document.getElementById("map-view");
   const lens = document.getElementById("lens");
   const hydroToggle = document.getElementById("hydro-visible");
+  const transportToggle = document.getElementById("transport-visible");
   const legend = document.getElementById("legend");
   const regionList = document.getElementById("regions");
   const listHeading = document.getElementById("list-heading");
   const selectedPanel = document.getElementById("selected");
   const sourceNote = document.getElementById("source-note");
+  const transportAttribution = document.getElementById("transport-attribution");
   const regionalMetrics = {
     popolazione: {
       label: "Popolazione totale",
@@ -52,6 +59,7 @@
   let regionalGeojson;
   let hexCollection;
   let hydroCollection;
+  let transportCollection;
   let world;
   let lensDocument;
   let activeView = "hex";
@@ -92,6 +100,32 @@
       })
     ) {
       throw new Error("Il GeoJSON idrografico non rispetta il contratto atteso.");
+    }
+  }
+
+  function validateTransportCollection() {
+    const geometryTypes = {
+      road: new Set(["LineString", "MultiLineString"]),
+      rail: new Set(["LineString", "MultiLineString"]),
+    };
+    if (
+      transportCollection.type !== "FeatureCollection"
+      || !Array.isArray(transportCollection.features)
+      || transportCollection.features.length === 0
+      || transportCollection.attribution !== "Natural Earth; dati di pubblico dominio."
+      || !Array.isArray(transportCollection.source_files)
+      || transportCollection.source_files.length !== 2
+      || transportCollection.source_files.some(
+        (source) => !source
+          || typeof source.retrieved !== "string"
+          || !Number.isFinite(Date.parse(source.retrieved)),
+      )
+      || transportCollection.features.some((feature) => {
+        const kind = feature.properties?.kind;
+        return !geometryTypes[kind]?.has(feature.geometry?.type);
+      })
+    ) {
+      throw new Error("Il GeoJSON infrastrutturale non rispetta il contratto atteso.");
     }
   }
 
@@ -608,6 +642,26 @@
     map.setLayoutProperty("hydro-rivers-line", "visibility", visibility);
   }
 
+  function applyTransportVisibility() {
+    if (!map || !map.getLayer("transport-roads-line")) return;
+    const visibility = transportToggle.checked ? "visible" : "none";
+    map.setLayoutProperty("transport-roads-line", "visibility", visibility);
+    map.setLayoutProperty("transport-rail-line", "visibility", visibility);
+    transportAttribution.hidden = !transportToggle.checked;
+    if (transportToggle.checked) {
+      const sourceDates = transportCollection.source_files.map((source) => {
+        const date = extractionDateFormat.format(new Date(source.retrieved));
+        const kind = source.source_id === "natural_earth_roads_10m"
+          ? "strade"
+          : "ferrovie";
+        return `${kind}: ${date} UTC`;
+      });
+      transportAttribution.textContent =
+        `${transportCollection.attribution} Acquisizione archivi: ` +
+        `${sourceDates.join("; ")}. Layer generalizzato, non esaustivo.`;
+    }
+  }
+
   async function start() {
     if (!window.maplibregl) {
       throw new Error(
@@ -618,12 +672,14 @@
       regionalGeojson,
       hexCollection,
       hydroCollection,
+      transportCollection,
       world,
       lensDocument,
     ] = await Promise.all([
       fetchJson("./data/it-pop-2026.geojson"),
       fetchJson("./data/hexes.geojson"),
       fetchJson("./data/hydro.geojson"),
+      fetchJson("./data/transport.geojson"),
       fetchJson("./data/world.json"),
       fetchJson("./data/lenses.json"),
     ]);
@@ -634,6 +690,7 @@
       throw new Error("Il GeoJSON regionale non contiene le 20 regioni attese.");
     }
     validateHydroCollection();
+    validateTransportCollection();
     enrichHexCollection();
     populateMetricSelect("cover");
 
@@ -664,6 +721,10 @@
       map.addSource("hydro", {
         type: "geojson",
         data: hydroCollection,
+      });
+      map.addSource("transport", {
+        type: "geojson",
+        data: transportCollection,
       });
       map.addLayer({
         id: "regions-fill",
@@ -739,6 +800,35 @@
         },
       });
       applyHydroVisibility();
+      map.addLayer({
+        id: "transport-roads-line",
+        type: "line",
+        source: "transport",
+        filter: ["==", ["get", "kind"], "road"],
+        layout: { visibility: "none" },
+        paint: {
+          "line-color": "#bd653a",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.4, 8, 1.2],
+          "line-opacity": 0.82,
+        },
+      });
+      map.addLayer({
+        id: "transport-rail-line",
+        type: "line",
+        source: "transport",
+        filter: ["==", ["get", "kind"], "rail"],
+        layout: {
+          visibility: "none",
+          "line-cap": "butt",
+        },
+        paint: {
+          "line-color": "#4b4555",
+          "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.45, 8, 1.2],
+          "line-dasharray": [2, 1.4],
+          "line-opacity": 0.86,
+        },
+      });
+      applyTransportVisibility();
       map.fitBounds([[6.2, 35.3], [19.1, 47.4]], {
         padding: 22,
         duration: 0,
@@ -770,6 +860,7 @@
   viewSelect.addEventListener("change", applyView);
   lens.addEventListener("change", updateLens);
   hydroToggle.addEventListener("change", applyHydroVisibility);
+  transportToggle.addEventListener("change", applyTransportVisibility);
   start().catch((error) => {
     setStatus(error.message, true);
     console.error(error);

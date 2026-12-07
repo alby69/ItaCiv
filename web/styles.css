@@ -93,6 +93,13 @@ select {
   accent-color: #146ea1;
 }
 
+.layer-attribution {
+  margin: -0.65rem 0 1rem;
+  color: #63717d;
+  font-size: 0.72rem;
+  line-height: 1.4;
+}
+
 .legend {
   display: grid;
   gap: 7px;
